@@ -9,7 +9,7 @@ Logolu kakma paspas tasarımlarını (72 DPI, RGB TIFF) referans CorelDRAW DXF'l
 Python ya da komut satırı gerekmez.
 
 ### Kurulum
-1. `PaspasDXF-windows.zip` dosyasını istediğiniz bir klasöre açın (ör. `C:\Programlar\PaspasDXF`).
+1. `PaspasDXF-windows.zip` dosyasını indirin: GitHub deposunun **Releases** bölümündeki son sürüm ya da **Actions → windows-exe → PaspasDXF-windows**. Zip'i istediğiniz bir klasöre açın (ör. `C:\Programlar\PaspasDXF`).
 2. Klasördeki **`PaspasDXF.exe`** dosyasına çift tıklayın. İsterseniz sağ tık → *Gönder → Masaüstü (kısayol oluştur)*.
 3. İlk açılışta Windows SmartScreen "Windows bilgisayarınızı korudu" diyebilir, çünkü uygulama imzalı değil. *Ek bilgi → Yine de çalıştır* ile açın.
 
@@ -64,7 +64,7 @@ PaspasDXF.exe --klasor C:\TIFFler [--cikis C:\DXF] [--alt-klasorler] [--ayar a.y
 
 ## 2. Exe'yi derleme ve temiz Windows testi (geliştirici)
 
-**Yol A — GitHub Actions (önerilen, gerçek temiz Windows):**
+**Yol A — GitHub Actions (önerilen, gerçek temiz Windows):** `main` dalına her gönderimde otomatik çalışır; testler geçerse exe zip'i **Releases**'e de konur.
 - `.github/workflows/windows-exe.yml` her çalıştığında sıfırdan kurulan bir `windows-latest` makinesinde `PaspasDXF.exe`'yi derler.
 - Ardından ikinci bir temiz makinede, Python'u PATH'ten çıkarıp `paketleme/temiz_windows_testi.ps1` ile şunları test eder:
   - toplu dönüştürme (örnek klasör: 2 başarılı, 2 hatalı, 1 onay bekleyen);
