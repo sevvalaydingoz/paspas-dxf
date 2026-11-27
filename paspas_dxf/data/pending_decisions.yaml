@@ -1,0 +1,12 @@
+# KARAR BEKLEYEN KONULAR (K9)
+# Buradaki parcalar kullanici onayi gelene kadar DXF'e eklenmez ve raporda
+# "karar bekliyor" olarak listelenir. Onay gelince ilgili kayit silinir.
+#
+# 10 numarali referans: TIFF'te beyaz D, E, S harfleri var; referans DXF'te yok.
+# 4, 12 ve 13'te benzer ic ice parcalar uretilmis -> referanslar celisiyor.
+- konu: "10 DES harfleri (karar bekliyor, K9)"
+  dosya: "10.tif"
+  tiff_sha256: "29a7aa159cfbca2ff05a368076da76da61e1831941328fc90ad2f560929d758c"
+  renk: "#FFFFFF"
+  # siyah kutunun (px 1924,1155 - 2563,1737) icindeki uc beyaz harf
+  bolge_px: [1924, 1155, 2563, 1737]

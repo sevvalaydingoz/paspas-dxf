@@ -1,0 +1,70 @@
+# TIFF -> DXF uretim donusumu ayarlari.
+# "R.." etiketleri rapordaki kural kaydina (Bolum 13) karsilik gelir.
+# "varsayilan" isaretli degerler referans medyanlarindan gelir (K8) ve
+# is bazinda --ayar ile degistirilebilir.
+
+olcu:
+  dpi_beklenen: 72            # R03
+  kenar_payi_mm: 50           # R02: sinir = (G-50) x (Y-50)
+  yuvarlama_siniri_px: 0.5    # R03: tam mm olcu, 72 DPI'de en fazla yarim piksel (0,176 mm) sapar;
+                              # referanslarin en buyuk farki 0,175 mm. Asilirsa sistem durur.
+
+renk:
+  baskin_esik_pay: 0.002      # R08: piksellerin %0,2'sinden fazlasi
+  ton_birlestirme_dE: 5.0     # R09
+  cekirdek_l1: 6              # bir pikselin "tam renk" sayilmasi icin RGB L1 farki
+  komsuluk_px: 3              # R10: kenar pikseli icin aday renk komsulugu (12 gibi 3-4 px yumusak kenarlar icin 3)
+  kirinti_px: 2               # R37: bu alanin altindaki bolgeler (AA kirintisi) komsuya katilir
+
+katalog_eslesme:              # R11
+  kesin_dE: 2.0
+  yuksek_dE: 10.0
+  ikinci_aday_fark_min: 5.0
+
+vektor:
+  bezier_hata_px: 0.6         # nokta basina en fazla ~0,2 mm; olculen ortalama sapma ~0,1 mm (R06 hedefi <= 0,2 mm)
+  kose_aci_derece: 50.0
+  kose_pencere_px: 3
+
+ince_cizgi:                   # R38, R39
+  esik_mm: 0.2
+  guven_payi_mm: 0.05         # tahmin esik-0,05 altinda ise "guvenli"
+  tutarlilik_std_mm: 0.05
+  guvenilir_min_uzunluk_px: 20  # ~7 mm; daha kisa izler 72 DPI'de kalintidan ayirt edilemez
+  guvenilir_min_kaplama: 0.25   # pikselin ortalama %25'inden azini kaplayan iz kenar kalintisindan ayirt edilemez
+
+uyari:
+  kucuk_leke_mm2: 5.0         # referanslardaki en kucuk parca 8,8 mm2; bunun belirgin altindaki lekeler
+                              # (4'te 28, 11'de 1) referanslarda uretilmemis -> korunur, raporlanir, karar sorulur
+  dar_ara_mm: 0.5             # ayni renkli iki parca arasi bundan dar ise uyari (zemin koprusu uretilemeyebilir)
+  ince_parca_mm: 2.0          # referanslarda en kalin yeri 2,1 mm'den ince parca yok (9 dosya);
+                              # daha ince parcalar korunur, raporlanir, karar sorulur
+
+nesting:                      # R16-R20
+  parca_boslugu_mm: 1.0
+  sadelestirme_mm: 0.2
+  sure_siniri_sn: 60
+  serit_sayisi: 8
+  # K13-K19 (2026-11-26): parcalar elle puzzle gibi birlestirildigi icin okuma sirasi korunur.
+  # sirali = okuma sirasi, satir akisi (varsayilan); serbest = eski NFP nesting (harfler karisir)
+  mod: sirali
+  sirali_genislik_sayisi: 60     # denenen satir genisligi sayisi
+  sirali_alan_toleransi: 0.02    # K19: en kucuk alandan en fazla %2 buyuk adaylar icinde en kareye yakin
+  sirali_en_boy_siniri: 4.0      # K19: referans gruplarinda en/boy en fazla 3,3; tek satirlik gruplar icin pay. Sinir icinde en kucuk alan
+
+etiket:                       # R25-R29
+  em_mm: 170                  # varsayilan (K8): 20 etiket medyani 171
+  mesafe_mm: 190              # varsayilan (K8): medyan 189
+  kucuk_harf: true            # varsayilan (K8): 8/9 dosya
+
+yerlesim:                     # R21-R24
+  grup_araligi_mm: 611        # varsayilan (K8): 23 araligin medyani
+  siralama: alan_azalan       # varsayilan (K8): 7/9 dosya
+
+dxf:                          # R26, R30-R36
+  surum: AC1018
+  kod_sayfasi: ANSI_1254
+  katman: "Katman 1"
+  katman_rengi: 7             # K5: tum cizgiler siyah (ByLayer)
+  cizgi_kalinligi_geometri: 9   # 0,09 mm
+  cizgi_kalinligi_sinir: 20     # 0,20 mm

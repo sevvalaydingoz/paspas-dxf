@@ -1,0 +1,27 @@
+# Windows exe derleme + temiz Windows makinesinde test (GitHub'in sifirdan kurulan windows-latest sunuculari).
+name: windows-exe
+on: [workflow_dispatch, push]
+jobs:
+  derle:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-build.txt
+      - run: pyinstaller --noconfirm --clean paketleme/PaspasDXF.spec
+      - run: Compress-Archive -Path dist/PaspasDXF -DestinationPath dist/PaspasDXF-windows.zip
+      - uses: actions/upload-artifact@v4
+        with: {name: PaspasDXF-windows, path: dist/PaspasDXF-windows.zip}
+  temiz-windows-testi:
+    needs: derle
+    runs-on: windows-latest          # yeni, temiz makine; Python PATH'ten cikarilir
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: PaspasDXF-windows}
+      - run: Expand-Archive PaspasDXF-windows.zip -DestinationPath app
+      - name: Python'u PATH'ten cikar ve exe'yi test et
+        run: |
+          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -notmatch 'Python|hostedtoolcache' }) -join ';'
+          powershell -ExecutionPolicy Bypass -File paketleme/temiz_windows_testi.ps1 -Exe app/PaspasDXF/PaspasDXF.exe -Ornekler ornekler/tiff -Referanslar refdata

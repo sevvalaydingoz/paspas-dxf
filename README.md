@@ -1,0 +1,117 @@
+# Paspas DXF — 72 DPI TIFF → kakma paspas DXF
+
+Logolu kakma paspas tasarımlarını (72 DPI, RGB TIFF) referans CorelDRAW DXF'lerinden öğrenilen üretim standardında DXF'e dönüştürür. Makineden bağımsızdır (K7). Doğrulama kapsamı 9 referans dosyadır: 4, 5, 6, 7, 8, 10, 11, 12, 13.
+
+---
+
+## 1. Windows'ta kullanım (son kullanıcı)
+
+Python ya da komut satırı gerekmez.
+
+### Kurulum
+1. `PaspasDXF-windows.zip` dosyasını istediğiniz bir klasöre açın (ör. `C:\Programlar\PaspasDXF`).
+2. Klasördeki **`PaspasDXF.exe`** dosyasına çift tıklayın. İsterseniz sağ tık → *Gönder → Masaüstü (kısayol oluştur)*.
+3. İlk açılışta Windows SmartScreen "Windows bilgisayarınızı korudu" diyebilir, çünkü uygulama imzalı değil. *Ek bilgi → Yine de çalıştır* ile açın.
+
+Uygulamanın kendisi referans dosyalarına ihtiyaç duymaz. Renk kataloğu, kurallar ve font exe'nin içindedir. Referans DXF'ler yalnız isteğe bağlı karşılaştırma için kullanılır.
+
+### Toplu dönüştürme (*Toplu dönüştürme* sekmesi)
+1. **TIFF klasörü → Klasör seç…** ile TIFF'lerin bulunduğu klasörü seçin. Klasördeki tüm `.tif` / `.tiff` dosyaları (büyük/küçük harf fark etmez) otomatik bulunur ve sayısı gösterilir. Alt klasörler için *Alt klasörleri de tara* işaretlenebilir.
+2. **DXF çıktı klasörü** kendiliğinden `<TIFF klasörü>\DXF_cikti` olur; isterseniz değiştirin.
+3. **Dönüştürmeyi başlat**.
+   - Her dosya onaylı üretim kurallarıyla (K1–K19) ve **ayrı bir süreçte** işlenir. Bir dosya hata verse ya da çökse bile diğerleri işlenmeye devam eder.
+   - Tabloda dosya bazında durum görünür: *Bekliyor → İşleniyor… → Başarılı / Hatalı / Onay bekliyor*. Süre ve açıklama da yazılır; ilerleme çubuğu "3 / 9" gibi gösterir.
+   - Alttaki üç listede **Başarılı**, **Hatalı** ve **Onay bekleyen** dosyalar ayrı ayrı yer alır.
+   - Tabloda ya da listede bir satıra çift tıklarsanız o dosyanın kalite raporu açılır.
+4. İşlem bitince toplam dosya sayısı, başarılı, hatalı ve onay bekleyen sayıları gösterilir. *Toplu raporu aç* ve *Çıktı klasörünü aç* düğmeleri etkinleşir.
+5. **Durdur:** İşlenmekte olan dosya bitince durur. O ana kadarki sonuçlar raporlanır.
+
+**Çıktılar:**
+```
+<çıktı klasörü>\<orijinal ad>.dxf               DXF (yalnız üretilebilenler)
+<çıktı klasörü>\raporlar\<orijinal ad>.rapor.html  dosya başına kalite kontrol raporu (+ .json)
+<çıktı klasörü>\toplu_rapor.html                   özet: sayılar, dosya listesi, rapor bağlantıları (+ .json)
+```
+
+**Sınıflar:**
+
+| Sınıf | Anlamı | DXF |
+|---|---|---|
+| Başarılı | Bütün engelleyici doğrulama kapılarından geçti. Uyarılar raporda yazar. | Var |
+| Onay bekliyor | Katalogda olmayan (Belirsiz) renk, orta çizgi onayı (K2/K10) ya da `pending_decisions.yaml`'da karar bekleyen parça (K9, ör. 10 numaradaki DES). | Bekleyen parça varsa DXF üretilir, o parçalar hariç tutulur. Renk/çizgi onayı gerekiyorsa DXF yok. |
+| Hatalı | DPI eksik/yanlış, fiziksel ölçü tam mm değil, tasarım kenara değiyor, bozuk dosya vb. Hata kalite raporunda yazar. | Yok |
+
+### Tekli dönüştürme (*Tekli dönüştürme* sekmesi)
+TIFF dosyasını seçin. DXF yolu kendiliğinden `...\DXF_cikti\<ad>.dxf` olur. İsteğe bağlı olarak referans DXF (karşılaştırma için) ve ayar dosyası seçebilirsiniz. **Dönüştür**'e basın; sonuç, 12 doğrulama kapısı ve grup özetleri pencerede görünür. *Kalite raporunu aç* ile ayrıntılı HTML rapor açılır.
+
+### Ayar dosyası (isteğe bağlı)
+K8 varsayılanlarını iş bazında değiştirmek için bir `.yaml` dosyası seçilebilir:
+```yaml
+etiket: {em_mm: 150, mesafe_mm: 200}
+yerlesim: {grup_araligi_mm: 500}
+```
+
+### Komut satırı (isteğe bağlı, exe ile)
+```
+PaspasDXF.exe tasarim.tif cikti.dxf [--rapor r.html] [--json r.json] [--ayar a.yaml] [--referans ref.dxf]
+PaspasDXF.exe --klasor C:\TIFFler [--cikis C:\DXF] [--alt-klasorler] [--ayar a.yaml]
+```
+**Çıkış kodları:**
+- Tekli: 0 üretildi · 3 kapı kaldı / onay gerekli · 2 girdi ya da tasarım hatası · 1 beklenmeyen hata.
+- Toplu: 0 hepsi başarılı · 5 hatalı ya da onay bekleyen dosya var · 2 klasör yok.
+
+---
+
+## 2. Exe'yi derleme ve temiz Windows testi (geliştirici)
+
+**Yol A — GitHub Actions (önerilen, gerçek temiz Windows):**
+- `.github/workflows/windows-exe.yml` her çalıştığında sıfırdan kurulan bir `windows-latest` makinesinde `PaspasDXF.exe`'yi derler.
+- Ardından ikinci bir temiz makinede, Python'u PATH'ten çıkarıp `paketleme/temiz_windows_testi.ps1` ile şunları test eder:
+  - toplu dönüştürme (örnek klasör: 2 başarılı, 2 hatalı, 1 onay bekleyen);
+  - tekli dönüştürme;
+  - pencereli arayüz öz-testi;
+  - `refdata/` varsa 9 referans (beklenen: 8 başarılı, 10 numara onay bekliyor).
+- Çıktı: *PaspasDXF-windows* adlı zip artifact.
+
+**Yol B — Windows bilgisayarda:**
+1. Python 3.12'yi (64 bit) yalnız derleme makinesine kurun.
+2. `paketleme\build_windows.bat` çalıştırın. Çıktı: `dist\PaspasDXF\PaspasDXF.exe` ve `dist\PaspasDXF-windows.zip`.
+3. Test: `powershell -ExecutionPolicy Bypass -File paketleme\temiz_windows_testi.ps1 -Exe dist\PaspasDXF\PaspasDXF.exe -Referanslar refdata`.
+
+**Bağımlılıklar:** `requirements.txt` (sürümler sabit: numpy, opencv-python-headless, scikit-image, shapely, ezdxf, tifffile, imagecodecs, pyclipper, scipy, fonttools, PyYAML); derleme için ayrıca `requirements-build.txt` (PyInstaller). Arayüz tkinter kullanır; Python'un Windows dağıtımında hazır gelir.
+
+**Referans dosyaları:**
+- Testler `refdata/{n}.tif` ve `refdata/{n}.dxf` (n = 4, 5, 6, 7, 8, 10, 11, 12, 13) bekler. Bunlar şirket dosyası olduğu için pakette yoktur; testten önce bu klasöre koyun.
+- Exe'nin çalışması için gerekmez.
+- Örnek (sentetik) TIFF'ler: `ornekler/tiff/` (`ornekler/olustur.py` ile yeniden üretilir).
+
+---
+
+## 3. Kaynak koddan kullanım (Python)
+```
+pip install -r requirements.txt
+python -m paspas_dxf                                  # pencereli uygulama
+python -m paspas_dxf tasarim.tif cikti.dxf            # tekli
+python -m paspas_dxf --klasor TIFF_klasoru            # toplu
+```
+
+## 4. Çıktı standardı (referanslardan)
+- **Dosya:** AC1018, ANSI_1254, mm (INSUNITS 4), tek katman "Katman 1". Tüm nesneler ByLayer, yani siyah (K5).
+- **Sınır:** TIFF ölçüsünden kenar payı çıkarılarak bulunur; kapalı LWPOLYLINE, kalınlık 20.
+- **Ölçek:** tek ve orantılı `s`; tasarım ortalanır (K1). Döndürme yok (K3).
+- **Geometri:** her kontur kapalı kübik Bezier SPLINE (kalınlık 9).
+- **Zemin:** zemine değen parçaların yuvalarıyla, sıfır ofsetle, çift kontur olmadan çizilir (K4).
+- **Renk grupları:**
+  - Kilitli katalogdan adlandırılır (`data/catalog.yaml`, K6/K11). Belirsiz renge ad uydurulmaz; onay istenir.
+  - Yerleşim sıralıdır (K13–K19): harfler okuma sırasında; noktalar harfiyle; halka içi ve süsler tasarımdaki gibi. Önce alan, sonra kareye yakınlık. Yalnız öteleme; boşluk ≥ 1 mm. Eski serbest NFP nesting için ayar: `nesting: {mod: serbest}`.
+  - Gruplar tek sırada dizilir: alan azalan, 611 mm aralık, zemin merkezine hizalı.
+  - Etiketler: küçük harf, em 170 mm, grubun 190 mm üstünde, kontur spline (Liberation Sans, OFL).
+- **Bekleyen kararlar:** `data/pending_decisions.yaml` dosyasındaki parçalar onay gelene kadar üretilmez (K9; örneğin 10 numaradaki DES harfleri).
+
+## 5. Testler
+`python -m pytest tests -q` (referanslar `refdata/` altında olmalı).
+- Adım 1–6: ölçüm, ölçek, renk, vektör, ince çizgi, topoloji.
+- Adım 7: yerleşim. Adım 8: DXF yapısı. Adım 9: doğrulama kapıları ve rapor. Adım 10: uçtan uca regresyon.
+- Adım 11: toplu dönüştürme (sınıflar, hata yalıtımı, ad koruma, raporlar, tekli kipin korunması).
+
+Ayrıntılı durum, kararlar ve sapmalar `PROGRESS.md` dosyasında.

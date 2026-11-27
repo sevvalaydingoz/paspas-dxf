@@ -1,0 +1,61 @@
+# KILITLI RENK KATALOGU (K6, K11)
+# - Ana tonlar sirket katalogundan (26.11.2026). Degistirilmez.
+# - Ek tonlar referanslardan, kullanici onayiyla eklendi (26.11.2026). Degistirilmez.
+# - Sistem bu dosyaya hicbir zaman kendiliginden yazmaz. Yeni ton yalniz
+#   kullanici onayiyla, ayri bir satir olarak eklenir.
+# - malzeme: null  -> fiziksel malzeme bilgisi belirlenmedi; sistem kod uretmez.
+surum: "2026-11-26"
+renkler:
+  - ad: siyah
+    malzeme: null
+    tonlar: [{rgb: "#232323", kaynak: katalog}]
+  - ad: beyaz
+    malzeme: null
+    tonlar: [{rgb: "#FFFFFF", kaynak: katalog}]
+  - ad: gri
+    malzeme: null
+    tonlar: [{rgb: "#656565", kaynak: katalog}]
+  - ad: sarı
+    malzeme: null
+    tonlar:
+      - {rgb: "#FFEE00", kaynak: katalog}
+      - {rgb: "#D6AC00", kaynak: "referans 5 (onay 26.11.2026)"}
+  - ad: kırmızı
+    malzeme: null
+    tonlar: [{rgb: "#FF0000", kaynak: katalog}]
+  - ad: bordo
+    malzeme: null
+    tonlar: [{rgb: "#680000", kaynak: katalog}]
+  - ad: lacivert
+    malzeme: null
+    tonlar: [{rgb: "#00013F", kaynak: katalog}]
+  - ad: orta mavi
+    malzeme: null
+    tonlar:
+      - {rgb: "#3C5FF9", kaynak: katalog}
+      - {rgb: "#156EDD", kaynak: "referans 13 (onay 26.11.2026)"}
+  - ad: koyu mavi
+    malzeme: null
+    tonlar:
+      - {rgb: "#0C07D9", kaynak: katalog}
+      - {rgb: "#0058A2", kaynak: "referans 7 (onay 26.11.2026)"}
+  - ad: turuncu
+    malzeme: null
+    tonlar:
+      - {rgb: "#FF9000", kaynak: katalog}
+      - {rgb: "#F56000", kaynak: "referans 7 (onay 26.11.2026)"}
+  - ad: koyu yeşil
+    malzeme: null
+    tonlar: [{rgb: "#103A00", kaynak: katalog}]
+  - ad: açık yeşil
+    malzeme: null
+    tonlar: [{rgb: "#2D9A02", kaynak: katalog}]
+  - ad: koyu kahverengi
+    malzeme: null
+    tonlar: [{rgb: "#361900", kaynak: katalog}]
+  - ad: saman
+    malzeme: null
+    tonlar: [{rgb: "#AC805D", kaynak: katalog}]
+  - ad: mor
+    malzeme: null
+    tonlar: [{rgb: "#441056", kaynak: "referans 4 (onay 26.11.2026)"}]

@@ -1,0 +1,12 @@
+# Calisma zamani (test edilen surumler: Python 3.12/3.13)
+numpy==2.5.3
+opencv-python-headless==5.0.0.93
+scikit-image==0.26.0
+shapely==2.2.0
+ezdxf==1.4.5
+tifffile==2026.9.20
+imagecodecs==2026.11.11
+pyclipper==1.4.0
+scipy==1.18.1
+fonttools==4.67.0
+PyYAML==6.0.3

@@ -1,0 +1,12 @@
+# sirket verisi ve uretilen dosyalar depoya girmez
+refdata/
+output/
+deneme/
+PROGRESS.md
+tests/fixtures/*.json
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv*/
+build/
+dist/
