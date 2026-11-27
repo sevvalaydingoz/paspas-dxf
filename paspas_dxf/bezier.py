@@ -86,7 +86,8 @@ def _polish(b, pts, u, tl, tr, e, iters=6):
     return best
 
 
-def fit_cubic(pts, tl, tr, err, depth=0):
+def fit_cubic(pts, tl, tr, err, depth=0, allow_straight=True):
+    """allow_straight=False: duz kisayol kullanilmaz (egri boyunca teget surekli kalir; kenar duzeltme)."""
     pts = np.asarray(pts, float)
     n = len(pts)
     if n == 2:
@@ -95,7 +96,7 @@ def fit_cubic(pts, tl, tr, err, depth=0):
     p0, p1 = pts[0], pts[-1]
     ch = p1 - p0
     L = np.linalg.norm(ch)
-    if L > 1e-9:
+    if L > 1e-9 and allow_straight:
         dist = np.abs((pts[:, 0] - p0[0]) * ch[1] - (pts[:, 1] - p0[1]) * ch[0]) / L
         proj = ((pts - p0) @ ch) / (L * L)
         if dist.max() <= err and proj.min() >= -1e-6 and proj.max() <= 1 + 1e-6:
@@ -117,8 +118,8 @@ def fit_cubic(pts, tl, tr, err, depth=0):
         return [b]
     split = min(max(split, 1), n - 2)
     tc = _norm(pts[split - 1] - pts[split + 1])
-    return (fit_cubic(pts[:split + 1], tl, tc, err, depth + 1) +
-            fit_cubic(pts[split:], -tc, tr, err, depth + 1))
+    return (fit_cubic(pts[:split + 1], tl, tc, err, depth + 1, allow_straight) +
+            fit_cubic(pts[split:], -tc, tr, err, depth + 1, allow_straight))
 
 
 def end_tangents(pts, k=3):

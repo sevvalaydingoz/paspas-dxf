@@ -32,7 +32,7 @@ def convert(tif, out_dxf, cfg=None, ref_dxf=None, report_html=None, report_json=
     sep = separate(arr, cfg)
     crep = cleanup_artifacts(sep, cfg)
     progress("vektorlestirme...")
-    vec = vectorize(sep.label, sep.cov, sep.other, cfg)
+    vec = vectorize(sep.label, sep.cov, sep.other, cfg, sep.rgb, [c.rgb for c in sep.colors])
     thin = analyze(sep, vec, crep, sc, cfg)
     model = build_model(vec, sep, sc, info, catalog, cfg, load_pending())
     nested = []

@@ -16,6 +16,26 @@ def _match(m):
                 ikinci_dE=None if m.second_dE is None else round(m.second_dE, 2), malzeme=m.material)
 
 
+def _kenar(res, cfg):
+    """Bulanik / buyutulmus kaynakta kenar duzeltme ozeti."""
+    vec = res.get("vec")
+    if vec is None:
+        return None
+    inner = [c for c in vec.chains if c.left != vec.outside and c.right != vec.outside]
+    n = sum(1 for c in inner if c.regular)
+    mod = cfg.get("vektor", {}).get("kenar_duzeltme", "otomatik")
+    if mod == "kapali":
+        durum = "kapali (ayar)"
+    elif n == 0:
+        durum = "gerekmedi (kaynak keskin)"
+    elif n == len(inner):
+        durum = "uygulandi (kaynak bulanik / buyutulmus)"
+    else:
+        durum = "kismen uygulandi (bulanik bolgeler)"
+    return dict(durum=durum, kaynak_gecis_px=round(float(getattr(vec, "source_width", 0.0)), 2),
+                duzeltilen_sinir=n, toplam_sinir=len(inner))
+
+
 def build_report(res, cfg):
     info, sc, model, sep = res["info"], res["sc"], res["model"], res["sep"]
     thin = res["thin"]
@@ -46,6 +66,7 @@ def build_report(res, cfg):
                    temizlenen_kirinti=thin.removed_crumbs, temizlenen_dikis=thin.removed_seams,
                    kayip_bilesen=len(thin.lost_components), boyun_uyarisi=len(thin.necks)),
         uyarilar=dict(kucuk_leke=len(w.specks), ince_parca=len(w.thin_pieces), dar_ara=len(w.narrow_gaps)),
+        kenar_duzeltme=_kenar(res, cfg),
         bekleyenler=[dict(konu=p.pending, alan_mm2=round(p.area_mm2, 1)) for p in model.pending_pieces],
         kapilar=[g.as_dict() for g in res["gates"]],
     )
@@ -60,7 +81,8 @@ def build_report(res, cfg):
             gd["alan_referans_orani"] = o
     for (g, r), gd in zip(res["nested"], groups):
         st = r.get("stats") or {}
-        gd["yerlesim"] = {k: st.get(k) for k in ("rows", "words", "units", "ring_blocks", "decor_blocks", "decor_relaxed") if k in st}
+        gd["yerlesim"] = {k: st.get(k) for k in ("rows", "words", "units", "ring_blocks", "decor_blocks", "decor_relaxed",
+                                                 "marks_settled", "cluster_moves") if k in st}
     if "referans" in res:
         R = res["referans"]
         rm = R["olcum"]
@@ -120,6 +142,9 @@ def to_html(rep):
               _table([("Orta cizgi onayi gerekli", d["orta_cizgi_onayi_gerekli"]), ("Detay kaybi", d["detay_kaybi"]),
                       ("Ince cizgi olcumleri", d["ince_olcumler"]), ("Temizlenen kirinti / dikis", f"{d['temizlenen_kirinti']} / {d['temizlenen_dikis']}"),
                       ("Kucuk leke / ince parca / dar ara", f"{rep['uyarilar']['kucuk_leke']} / {rep['uyarilar']['ince_parca']} / {rep['uyarilar']['dar_ara']}"),
+                      ("Kenar duzeltme", (f"{rep['kenar_duzeltme']['durum']}: {rep['kenar_duzeltme']['duzeltilen_sinir']} / "
+                                          f"{rep['kenar_duzeltme']['toplam_sinir']} sinir, kaynak gecis bandi "
+                                          f"{rep['kenar_duzeltme']['kaynak_gecis_px']} px") if rep.get("kenar_duzeltme") else "—"),
                       ("Bekleyen kararlar", "; ".join(f"{b['konu']} ({b['alan_mm2']} mm2)" for b in rep["bekleyenler"]) or "yok")], ["", ""])]
     if "dosya_yapisi" in rep:
         parts += ["<h2>Dosya yapisi</h2>", _table(list(rep["dosya_yapisi"].items()), ["Alan", "Deger"])]

@@ -383,6 +383,10 @@ class App(tk.Tk):
             for g in rap.get("gruplar", []):
                 lines.append(f"  grup {g['ad']}: {g['parca']} parça, {g['yerlesim_kutusu_mm'][0]} × "
                              f"{g['yerlesim_kutusu_mm'][1]} mm, min boşluk {g['min_bosluk_mm']} mm")
+            k = rap.get("kenar_duzeltme")
+            if k:
+                lines.append(f"\nKenar düzeltme: {k['durum']} — {k['duzeltilen_sinir']} / {k['toplam_sinir']} sınır "
+                             f"(kaynak geçiş bandı {k['kaynak_gecis_px']} px)")
         except Exception:
             pass
         self.t_tekli.insert("1.0", "\n".join(lines))

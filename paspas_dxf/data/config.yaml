@@ -25,6 +25,11 @@ vektor:
   bezier_hata_px: 0.6         # nokta basina en fazla ~0,2 mm; olculen ortalama sapma ~0,1 mm (R06 hedefi <= 0,2 mm)
   kose_aci_derece: 50.0
   kose_pencere_px: 3
+  kenar_duzeltme: otomatik    # otomatik | kapali: bulanik/buyutulmus kaynakta dalgali kenarlari duzeltir
+  duzeltme_esik_px: 3.5       # temiz goruntude: gecis bandi (px) bunu asan sinirlar duzeltilir (temiz kaynak ~1-2,3)
+  duzeltme_goruntu_esik_px: 3.0  # goruntunun medyan gecis bandi bunu asarsa kaynak bulanik sayilir...
+  duzeltme_alt_esik_px: 2.0   # ...ve gecis bandi bunu asan tum sinirlar duzeltilir
+  duzeltme_eksen_derece: 1.0  # duzeltilen duz kenar yatay/dikeye bu kadar yakinsa tam yatay/dikey
 
 ince_cizgi:                   # R38, R39
   esik_mm: 0.2
@@ -51,6 +56,8 @@ nesting:                      # R16-R20
   sirali_genislik_sayisi: 60     # denenen satir genisligi sayisi
   sirali_alan_toleransi: 0.02    # K19: en kucuk alandan en fazla %2 buyuk adaylar icinde en kareye yakin
   sirali_en_boy_siniri: 4.0      # K19: referans gruplarinda en/boy en fazla 3,3; tek satirlik gruplar icin pay. Sinir icinde en kucuk alan
+  sirali_isaret_yaklastir: true  # K20: i/Ö noktasi, S/C cengeli harfine 1 mm'ye yaklasir (2026-11-27)
+  sirali_kume_sikistir: true     # K22: sus kumeleri merkezlerine dogru 1 mm'ye sikistirilir (2026-11-27)
 
 etiket:                       # R25-R29
   em_mm: 170                  # varsayilan (K8): 20 etiket medyani 171

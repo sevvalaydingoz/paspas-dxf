@@ -11,7 +11,8 @@ from dataclasses import dataclass, field
 import cv2
 import numpy as np
 
-from .bezier import end_tangents, fit_cubic, straight
+from .bezier import end_tangents, fit_cubic, flatten, straight
+from .regular import fit_regular
 
 
 @dataclass
@@ -23,6 +24,9 @@ class Chain:
     pts: np.ndarray            # iyilestirilmis noktalar (px)
     segs: list = field(default_factory=list)   # (4,2) Bezier'ler
     closed: bool = False
+    width: float = 0.0         # kaynak gecis bandi genisligi (px)
+    cracks: np.ndarray = None  # zinciri olusturan catlak kimlikleri
+    regular: bool = False      # kenar duzeltme uygulandi mi
 
 
 @dataclass
@@ -52,6 +56,7 @@ class Vectorization:
     loops: list
     outside: int
     region_map: np.ndarray = None
+    source_width: float = 0.0  # kaynak gecis bandi (px, uzunluk agirlikli medyan)
 
 
 def _regions(label):
@@ -199,7 +204,69 @@ def _fit_closed(pts, err, k, ang):
     return fit_cubic(a, t0, -th, err) + fit_cubic(b, th, -t0, err)
 
 
-def vectorize(label, cov, other, cfg) -> Vectorization:
+RAMPA_TABAN = 0.05
+
+
+def chain_widths(chains, regions, label, cov, crack_px, rgb=None, palette=None, maxd=20.0):
+    """Zincir basina kaynak gecis bandi (rampa) genisligi (px).
+    rgb ve palet verilirse: zincire en yakin her piksel, iki yandaki renk arasindaki konumu t ile olculur;
+    dogrusal rampada toplam(max(0, min(t, 1-t) - taban)) = genislik * 0.2025. Tek pikselli kenar yumusatmada ~1,
+    bulanik buyutulmus kaynakta buyutme oranina yakin. Aksi halde kaplama (cov) kullanilir."""
+    H, W = label.shape
+    owner = np.zeros((H, W), np.int32)
+    for ci, c in enumerate(chains):
+        if c.cracks is None or not len(c.cracks):
+            continue
+        for (yy, xx) in crack_px:
+            y, x = yy[c.cracks], xx[c.cracks]
+            ok = (y >= 0) & (y < H) & (x >= 0) & (x < W)
+            owner[y[ok], x[ok]] = ci + 1
+    src = np.where(owner > 0, 0, 255).astype(np.uint8)
+    dist, lab = cv2.distanceTransformWithLabels(src, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+    zy, zx = np.nonzero(owner > 0)            # sifir pikseller tarama sirasinda 1..N etiketlenir
+    zown = np.r_[0, owner[zy, zx]]
+    near = zown[lab]
+    sel = (dist <= maxd) & (near > 0)
+    ys, xs = np.nonzero(sel)
+    nr = near[ys, xs]
+    if rgb is not None and palette is not None:
+        pal = np.asarray(palette, np.float32)
+        nreg = len(regions)
+        rl = np.array([r.label for r in regions] + [0])
+        ca = np.zeros((len(chains) + 1, 3), np.float32)
+        cb = np.zeros((len(chains) + 1, 3), np.float32)
+        for ci, c in enumerate(chains):
+            la = rl[c.left] if c.left < nreg else rl[c.right]
+            lb = rl[c.right] if c.right < nreg else rl[c.left]
+            ca[ci + 1], cb[ci + 1] = pal[la], pal[lb]
+        A, B = ca[nr], cb[nr]
+        v = A - B
+        vv = np.maximum((v * v).sum(1), 1e-6)
+        q = rgb[ys, xs].astype(np.float32) - B
+        t = (q * v).sum(1) / vv
+        perp = np.sqrt(np.maximum((q * q).sum(1) - t * t * vv, 0)) / np.sqrt(vv)
+        t = np.clip(t, 0, 1)
+        m = np.maximum(0.0, np.minimum(t, 1 - t) - RAMPA_TABAN) / 0.2025
+        m = np.where(perp <= 0.25, m, 0.0)      # ucuncu bir renge ait pikseller sayilmaz
+    else:
+        c_ = cov[ys, xs]
+        m = 4.0 * np.minimum(c_, 1.0 - c_)
+    cnt = np.bincount(nr, weights=m, minlength=len(chains) + 1)
+    out = np.zeros(len(chains))
+    for ci, c in enumerate(chains):
+        p = c.pts
+        if len(p) < 3:
+            continue
+        q = p if not c.closed else np.vstack([p, p[:1]])
+        k = np.ones(5) / 5.0
+        if len(q) > 6:
+            q = np.c_[np.convolve(q[:, 0], k, "valid"), np.convolve(q[:, 1], k, "valid")]
+        Lc = float(np.linalg.norm(np.diff(q, axis=0), axis=1).sum())
+        out[ci] = cnt[ci + 1] / max(Lc, 1.0)
+    return out
+
+
+def vectorize(label, cov, other, cfg, rgb=None, palette=None) -> Vectorization:
     vc = cfg["vektor"]
     err, k, ang = vc["bezier_hata_px"], vc["kose_pencere_px"], vc["kose_aci_derece"]
     H, W = label.shape
@@ -284,7 +351,7 @@ def vectorize(label, cov, other, cfg) -> Vectorization:
             e0, f0 = seq[0]
             left, right = (el_l[e0], er_l[e0]) if f0 else (er_l[e0], el_l[e0])
             pts = [vxy(v)] + [rpt[ei] for ei, _ in seq] + [vxy(w)]
-            chains.append(Chain(left, right, v, w, np.array(pts)))
+            chains.append(Chain(left, right, v, w, np.array(pts), cracks=np.array([ei for ei, _ in seq])))
     for e in range(E):
         if used[e]:
             continue
@@ -293,19 +360,122 @@ def vectorize(label, cov, other, cfg) -> Vectorization:
         e0, f0 = seq[0]
         left, right = (el_l[e0], er_l[e0]) if f0 else (er_l[e0], el_l[e0])
         pts = np.array([rpt[ei] for ei, _ in seq])
-        chains.append(Chain(left, right, v, v, pts, closed=True))
+        chains.append(Chain(left, right, v, v, pts, closed=True, cracks=np.array([ei for ei, _ in seq])))
     # Bezier oturtma (dis cerceve zincirleri haric)
-    for c in chains:
+    mode = vc.get("kenar_duzeltme", "otomatik")
+    snap = float(vc.get("duzeltme_eksen_derece", 1.0))
+    ws = (chain_widths(chains, regions, label, cov, [(lp_y, lp_x), (rp_y, rp_x)], rgb, palette)
+          if mode != "kapali" else None)
+    thr = float(vc.get("duzeltme_esik_px", 3.5))
+    img_w = 0.0
+    if ws is not None:
+        inner = [(ws[i], len(c.pts)) for i, c in enumerate(chains) if c.left != OUT and c.right != OUT and len(c.pts) > 2]
+        if inner:
+            a = np.array(inner)
+            o = np.argsort(a[:, 0])
+            cw = np.cumsum(a[o, 1])
+            img_w = float(a[o, 0][np.searchsorted(cw, cw[-1] / 2.0)])   # uzunluk agirlikli medyan
+        if img_w >= float(vc.get("duzeltme_goruntu_esik_px", 3.0)):
+            thr = float(vc.get("duzeltme_alt_esik_px", 2.0))         # kaynak genel olarak bulanik
+    for ci, c in enumerate(chains):
         if c.left == OUT or c.right == OUT:
             c.segs = [straight(c.pts[i], c.pts[i + 1]) for i in range(len(c.pts) - 1)] if not c.closed else []
             continue
-        if c.closed:
-            c.segs = _fit_closed(c.pts, err, k, ang)
-        else:
-            c.segs = _fit_open(c.pts, err, k, ang)
+        if ws is not None:
+            c.width = float(ws[ci])
+            if c.width >= thr:
+                try:
+                    segs = fit_regular(c.pts, c.closed, c.width, snap)
+                except Exception:
+                    segs = None
+                if segs and _regular_ok(c, segs):
+                    c.segs = segs
+                    c.regular = True
+                    continue
+        _std_fit(c, err, k, ang)
     vec = Vectorization(H, W, regions, chains, [], OUT, rmap)
+    vec.source_width = img_w
     _build_loops(vec)
+    _check_regular_regions(vec, err, k, ang)
     return vec
+
+
+def _std_fit(c, err, k, ang):
+    c.segs = _fit_closed(c.pts, err, k, ang) if c.closed else _fit_open(c.pts, err, k, ang)
+    c.regular = False
+
+
+def _regular_ok(c, segs):
+    """Duzeltilmis egri ham sinirdan kopmamali: her ham nokta egriye en fazla max(2, 1.5 w) px, egri de
+    ham sinira en fazla max(3, 5.5 w) px uzak olabilir (kose sivriltme payi). (ham->egri 1,5 w: kaynaktaki
+    hafif siskinlik duz cizgiye cekilebilir; dar yarik gibi gercek kayiplar bunun cok ustundedir.) Aksi halde dar bir girinti
+    kapanmis ya da bicim bozulmus olabilir; zincir standart oturtmaya doner."""
+    from scipy.spatial import cKDTree
+    P = flatten(segs, 0.1)
+    if len(P) < 2:
+        return False
+    d = np.diff(P, axis=0)
+    L = np.linalg.norm(d, axis=1)
+    m = np.maximum(np.ceil(L / 0.5).astype(int), 1)
+    dense = np.vstack([P[i] + np.outer(np.arange(m[i]) / m[i], d[i]) for i in range(len(d))] + [P[-1:]])
+    d1, _ = cKDTree(dense).query(c.pts)
+    if d1.max() > max(2.0, 1.5 * c.width):
+        return False
+    d2, _ = cKDTree(c.pts).query(dense)
+    return bool(d2.max() <= max(3.0, 5.5 * c.width))
+
+
+def _check_regular_regions(vec, err, k, ang):
+    """Duzeltme sonrasi bir halka kendini keserse, ayni bolgenin iki deligi (komsu harfler) cakisirsa ya da
+    bir delik dis konturdan tasarsa, ilgili halkalarin duzeltilmis zincirleri standart oturtmaya doner."""
+    from shapely.geometry import LinearRing, Polygon, box
+    from shapely.strtree import STRtree
+    frame = box(-2, -2, vec.W + 2, vec.H + 2)
+    for _ in range(3):
+        bad = set()
+        for reg in vec.regions:
+            lps = [vec.loops[i] for i in reg.loops]
+            if not any(vec.chains[ci].regular for lp in lps for ci, _ in lp.items):
+                continue
+            outs = [lp for lp in lps if lp.is_outer]
+            holes = [lp for lp in lps if not lp.is_outer]
+            shell = None
+            if len(outs) == 1 and not reg.touches_frame:
+                r = flatten(loop_segments(vec, outs[0]), 0.1)
+                if len(r) >= 4:
+                    if LinearRing(r).is_simple:
+                        shell = Polygon(r)
+                    else:
+                        bad.add(id(outs[0]))
+            if shell is None:
+                shell = frame
+            hp, hl = [], []
+            for lp in holes:
+                r = flatten(loop_segments(vec, lp), 0.1)
+                if len(r) < 4 or not LinearRing(r).is_simple:
+                    bad.add(id(lp))
+                    continue
+                hp.append(Polygon(r))
+                hl.append(lp)
+            for g, lp in zip(hp, hl):
+                if g.difference(shell).area > 0.05:
+                    bad.add(id(lp))
+                    if outs:
+                        bad.add(id(outs[0]))
+            if len(hp) > 1:
+                tree = STRtree(hp)
+                for i, g in enumerate(hp):
+                    for j in tree.query(g):
+                        if j > i and g.intersection(hp[j]).area > 0.05:
+                            bad.add(id(hl[i]))
+                            bad.add(id(hl[j]))
+        if not bad:
+            return
+        chains = {ci for lp in vec.loops if id(lp) in bad for ci, _ in lp.items if vec.chains[ci].regular}
+        if not chains:
+            return
+        for ci in chains:
+            _std_fit(vec.chains[ci], err, k, ang)
 
 
 def _dir_at(c: Chain, at_start: bool, rev: bool):

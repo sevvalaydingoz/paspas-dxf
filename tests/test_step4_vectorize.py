@@ -23,7 +23,7 @@ def _aa_img(draw, W=220, H=220, f=8, bg=(0x23, 0x23, 0x23)):
 def _vec(img):
     sep = separate(img, CFG)
     cleanup_artifacts(sep, CFG)
-    return sep, vectorize(sep.label, sep.cov, sep.other, CFG)
+    return sep, vectorize(sep.label, sep.cov, sep.other, CFG, sep.rgb, [c.rgb for c in sep.colors])
 
 
 def _closed_ok(vec):

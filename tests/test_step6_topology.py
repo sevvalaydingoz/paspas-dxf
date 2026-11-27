@@ -23,7 +23,7 @@ class _Info:
 def _model(img):
     sep = separate(img, CFG)
     rep = cleanup_artifacts(sep, CFG)
-    vec = vectorize(sep.label, sep.cov, sep.other, CFG)
+    vec = vectorize(sep.label, sep.cov, sep.other, CFG, sep.rgb, [c.rgb for c in sep.colors])
     h, w = img.shape[:2]
     sc = ScaleInfo(w * 25.4 / 72, h * 25.4 / 72, 1.0, 25.4 / 72, 0, 0, 0, 0, 0, 0)
     sc.img_h_px = h

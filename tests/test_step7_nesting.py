@@ -144,6 +144,8 @@ REF_USTU = {
     (11, 2): "K16: sus cicekleri tam kaliyor (referans yapraklari dagitmisti)",
     (13, 1): "K13/K16: tasarimdaki kumeler birlikte; referans serbest yerlestirmis (olculen 1,23)",
     (10, 0): "K13 + grup sinir yuksekligi (950 mm): sira korunarak sinir icinde en kucuk 1,04",
+    (6, 0): "K21: ayni satirdaki kelimeler (LUKAS + DONER rozeti) tasarimdaki tabaninda; kaydirmali hali 0,98 (olculen 1,03)",
+    (11, 1): "K21: HOS GELDINIZ tek tabanda (kullanici 2026-11-27); kaydirmali hali 0,98 (olculen 1,03)",
 }
 
 
@@ -204,13 +206,42 @@ def test_sirali_reading_order_kept():
 
 
 def test_sirali_dot_stays_with_letter():
-    # "i": govde + 4 mm ustte nokta; yaninda iki harf
+    # "i": govde + 4 mm ustte nokta; yaninda iki harf. K14: nokta harfiyle; K20: tam ustunde 1 mm'ye yaklasir
     pieces = [rect(0, 0, 0, 20, 30), rect(1, 25, 0, 6, 22), rect(2, 25, 26, 6, 6), rect(3, 36, 0, 20, 30)]
     res = N.nest_group(pieces, CFG_S)
     _check(pieces, res)
     c = _centers(pieces, res)
-    rel0 = np.array([28, 29]) - np.array([28, 11])
-    assert np.allclose(c[2] - c[1], rel0, atol=1.5)        # nokta harfinin ustunde (gerekirse <= 1,5 mm itilir)
+    assert abs(c[2][0] - c[1][0]) < 0.01                   # yatay konum ayni
+    gap = (c[2][1] - 3) - (c[1][1] + 11)                   # nokta alt kenari - govde ust kenari
+    assert 1.0 <= gap <= 1.1
+
+
+def test_sirali_mark_beside_letter_not_moved():
+    # "T." : nokta T'nin kolu altinda, govdenin yaninda (ustunde/altinda degil) -> yerinde kalir (K20 disi)
+    T = mk(0, [(0, 26), (24, 26), (24, 30), (14, 30), (14, 30), (0, 30)])
+    T = mk(0, [(0, 30), (0, 26), (10, 26), (10, 0), (14, 0), (14, 26), (24, 26), (24, 30)])
+    dot = rect(1, 17, 0, 4, 4)
+    pieces = [T, dot, rect(2, 30, 0, 20, 30), rect(3, 55, 0, 20, 30)]
+    res = N.nest_group(pieces, CFG_S)
+    _check(pieces, res)
+    c = _centers(pieces, res)
+    c0 = [np.array(N.true_polygon(p, 0.05).centroid.coords[0]) for p in pieces]
+    assert np.allclose(c[1] - c[0], c0[1] - c0[0], atol=0.01)
+
+
+def test_sirali_baseline_ignores_cedilla():
+    # K21: tasarimda ayni satirdaki iki kelime ("HOS" + "GELDINIZ") yan yana dusunce ortak tabanini korur;
+    # birinci kelimenin altinda sarkan cengel ikinciyi asagi itmez. Farkli satirdan gelenler alttan hizalanir.
+    from paspas_dxf import ordered as O
+    w1 = [rect(0, 0, 0, 20, 30), rect(1, 23, 0, 20, 30), rect(2, 46, 0, 20, 30), rect(3, 52, -9, 6, 6)]
+    w2 = [rect(4, 90, 0, 20, 30), rect(5, 113, 0, 20, 30), rect(6, 136, 0, 20, 30)]
+    G = O._G(w1 + w2, 1.0)
+    z = np.zeros(2)
+    fixed = [[[(0, z)], [(1, z)], [(2, z), (3, z)]], [[(4, z)], [(5, z)], [(6, z)]]]   # kelime = harf birimleri
+    tr, *_ = O._layout(G, fixed, 1e6, lines=[0, 0])
+    assert abs(tr[4][1] - tr[0][1]) < 1e-9                     # ayni dikey kayma -> ayni taban
+    tr, *_ = O._layout(G, fixed, 1e6, lines=[0, 1])
+    assert abs((tr[4][1] + 0) - (tr[3][1] - 9)) < 1e-9          # farkli satir: kutu altlari hizali
 
 
 def test_sirali_ring_contents_kept():
@@ -234,15 +265,48 @@ def test_sirali_vertical_text_side_by_side():
 
 
 def test_sirali_decor_flower_not_scattered():
-    # cicek: 4 yaprak (2-4 mm araliklarla) + iki uzun cizgi; yapraklar birbirine gore yerinde kalir, cizgiler ayri
+    # cicek: 4 yaprak (2-4 mm araliklarla) + iki uzun cizgi. K16: yapraklar dagilmaz (cicek duzeni korunur);
+    # K22: aralar en fazla 1 mm'ye kadar kapanabilir. Cizgiler ayri.
     pet = [mk(0, [(10, 19), (14, 27), (10, 35), (6, 27)]), mk(1, [(10, 15), (14, 7), (10, -1), (6, 7)]),
            mk(2, [(8, 17), (0, 21), (-8, 17), (0, 13)]), mk(3, [(12, 17), (20, 21), (28, 17), (20, 13)])]
     bars = [rect(4, -230, 17, 200, 4), rect(5, 50, 17, 200, 4)]
     pieces = pet + bars
     res = N.nest_group(pieces, CFG_S)
     _check(pieces, res)
-    for i in range(1, 4):
-        assert np.allclose(res["trans"][i], res["trans"][0])
+    c = _centers(pieces, res)
+    c0 = [np.array(N.true_polygon(p, 0.05).centroid.coords[0]) for p in pieces]
+    assert c[0][1] > c[2][1] > c[1][1] and c[0][1] > c[3][1] > c[1][1]   # ust, yanlar, alt
+    assert c[2][0] < c[0][0] < c[3][0] and c[2][0] < c[1][0] < c[3][0]
+    for i in range(1, 4):                                   # yapraklar birbirine gore en fazla ~3 mm yaklasir
+        assert np.linalg.norm((c[i] - c[0]) - (c0[i] - c0[0])) <= 3.5
+
+
+def test_sirali_cluster_compacted_4k():
+    # "4K": iki buyuk parca (metin degil -> sus kumesi) 30 mm aralikli; altinda kucuk yazi. K22: ara 1 mm'ye iner
+    big = [rect(0, 0, 40, 100, 150), rect(1, 130, 40, 100, 160)]
+    txt = [rect(2 + i, i * 25, 0, 20, 30) for i in range(4)]
+    pieces = big + txt
+    res = N.nest_group(pieces, CFG_S)
+    _check(pieces, res)
+    p0 = N.true_polygon(pieces[0], 0.05, *res["trans"][0])
+    p1 = N.true_polygon(pieces[1], 0.05, *res["trans"][1])
+    assert p0.distance(p1) <= 1.1
+    assert p1.centroid.x > p0.centroid.x                    # sira korunur
+
+
+def test_sirali_small_part_moves_with_neighbor():
+    # bant (en buyuk) + ustunde sepet + sepetin yaninda kucuk kama; kama sepetle birlikte iner (K22)
+    band = rect(0, 0, -20, 400, 80)
+    cart = mk(1, [(250, 90), (330, 90), (330, 160), (250, 160)], [[(260, 100), (320, 100), (320, 150), (260, 150)]])
+    wedge = mk(2, [(170, 120), (240, 115), (240, 125)])
+    leaf = mk(3, [(20, 75), (60, 75), (40, 110)])
+    pieces = [band, cart, wedge, leaf]
+    res = N.nest_group(pieces, CFG_S)
+    _check(pieces, res)
+    c = _centers(pieces, res)
+    c0 = [np.array(N.true_polygon(p, 0.05).centroid.coords[0]) for p in pieces]
+    assert np.allclose(c[2] - c[1], c0[2] - c0[1], atol=0.01)        # kama sepete gore yerinde
+    assert (c[1] - c[0])[1] < (c0[1] - c0[0])[1] - 10                 # sepet banda yaklasti
 
 
 def test_sirali_random_polygons_property():

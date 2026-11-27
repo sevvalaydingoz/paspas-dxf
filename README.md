@@ -49,6 +49,7 @@ K8 varsayılanlarını iş bazında değiştirmek için bir `.yaml` dosyası se�
 ```yaml
 etiket: {em_mm: 150, mesafe_mm: 200}
 yerlesim: {grup_araligi_mm: 500}
+vektor: {kenar_duzeltme: kapali}   # bulanık kaynakta kenar düzeltmeyi kapatır (varsayılan: otomatik)
 ```
 
 ### Komut satırı (isteğe bağlı, exe ile)
@@ -100,10 +101,23 @@ python -m paspas_dxf --klasor TIFF_klasoru            # toplu
 - **Sınır:** TIFF ölçüsünden kenar payı çıkarılarak bulunur; kapalı LWPOLYLINE, kalınlık 20.
 - **Ölçek:** tek ve orantılı `s`; tasarım ortalanır (K1). Döndürme yok (K3).
 - **Geometri:** her kontur kapalı kübik Bezier SPLINE (kalınlık 9).
+- **Kenar düzeltme (bulanık / büyütülmüş kaynak):**
+  - Düşük çözünürlüklü bir logodan büyütülmüş TIFF'lerde kenarlar dalgalı olur. Program her sınırda renk geçiş bandının genişliğini ölçer: keskin kaynakta ~1–2 px, büyütülmüş kaynakta 3 px ve üstü.
+  - Bulanık sınırlarda neredeyse düz kenarlar dümdüz çizgiye, yuvarlanmış köşeler keskin köşeye, eğriler az düğümlü pürüzsüz eğriye çevrilir. Yatay/dikeye çok yakın kenarlar tam yatay/dikey yapılır.
+  - Güvenlik: düzeltilmiş kenar ham sınırdan fazla uzaklaşırsa ya da bölgeler birbirini keserse (ör. dar bir yarık kapanırsa) o kenar eski yöntemle çizilir.
+  - Keskin kaynaklarda (referansların çoğu) hiçbir şey değişmez. Raporda "Kenar düzeltme" satırı ölçülen geçiş bandını ve düzeltilen sınır sayısını gösterir.
+  - Kapatmak için ayar: `vektor: {kenar_duzeltme: kapali}`. Eşikler: `duzeltme_esik_px`, `duzeltme_goruntu_esik_px`, `duzeltme_alt_esik_px`, `duzeltme_eksen_derece`.
 - **Zemin:** zemine değen parçaların yuvalarıyla, sıfır ofsetle, çift kontur olmadan çizilir (K4).
 - **Renk grupları:**
   - Kilitli katalogdan adlandırılır (`data/catalog.yaml`, K6/K11). Belirsiz renge ad uydurulmaz; onay istenir.
-  - Yerleşim sıralıdır (K13–K19): harfler okuma sırasında; noktalar harfiyle; halka içi ve süsler tasarımdaki gibi. Önce alan, sonra kareye yakınlık. Yalnız öteleme; boşluk ≥ 1 mm. Eski serbest NFP nesting için ayar: `nesting: {mod: serbest}`.
+  - Yerleşim sıralıdır (K13–K19): harfler okuma sırasında; noktalar harfiyle; halka içi ve süsler tasarımdaki düzende. Önce alan, sonra kareye yakınlık. Yalnız öteleme; boşluk ≥ 1 mm. Eski serbest NFP nesting için ayar: `nesting: {mod: serbest}`.
+  - Sıkı yerleşim (K20–K22):
+    - K20: İ/Ö noktası ve Ş/Ç çengeli harfine dik yönde 1 mm'ye yaklaşır; harfin yanındaki nokta ("T.") yerinde kalır.
+    - K21: Satırdaki kelimeler harf tabanına göre hizalanır; çengel kelimeyi yukarı kaldırmaz.
+    - K22: Süs kümeleri (yaprak, sepet, kuyruklu çizgi; "4K" gibi büyük harf ikilileri) kademeli büzülmeyle merkezlerine doğru 1 mm'ye sıkışır. Yakın küçük parçalar (sepetin hız çizgileri, tekerlekleri) komşusuyla birlikte hareket eder; halka ve deliğindekiler sabit kalır.
+    - Harf aralığı geniş yazı ("I S T A N B U L") tek kelime sayılır ve 1 mm aralıkla dizilir; büyük harflere nokta gibi bağlanmaz.
+    - Kaydırma adım adımdır: ince konturlu bir harf başka harfin boşluğuna atlayamaz.
+    - Ayarlar: `nesting: {sirali_isaret_yaklastir: false}` ya da `{sirali_kume_sikistir: false}` ile kapatılabilir.
   - Gruplar tek sırada dizilir: alan azalan, 611 mm aralık, zemin merkezine hizalı.
   - Etiketler: küçük harf, em 170 mm, grubun 190 mm üstünde, kontur spline (Liberation Sans, OFL).
 - **Bekleyen kararlar:** `data/pending_decisions.yaml` dosyasındaki parçalar onay gelene kadar üretilmez (K9; örneğin 10 numaradaki DES harfleri).

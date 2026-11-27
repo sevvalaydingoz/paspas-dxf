@@ -10,6 +10,10 @@ Parcalar uretimde elle, puzzle gibi birlestirildigi icin harfler karistirilmaz (
 - K17 dikey yazi: dondurme yok; harfler kendi yonunde, okuma sirasiyla yan yana.
 - K18 kelime arasi ekstra bosluk yok (>= 1 mm, harf arasi gibi).
 - K19 secim: once en kucuk alan; alani en kucukten en fazla %2 buyuk adaylar icinden en kareye yakin.
+- K20 harfin ustundeki nokta/sapka ve altindaki cengel harfe dik yonde 1 mm'ye yaklasir (yatay konum ayni).
+- K21 tasarimda ayni satirdaki kelimeler yan yana dusunce ortak taban cizgilerini korur (cengel kelimeyi kaldirmaz).
+- K22 sus kumeleri (yaprak, sepet, kuyruk; "4K" gibi buyuk harf ikilileri) merkezlerine dogru eksen boyunca
+  1 mm'ye sikistirilir; duzen ve sira korunur, parca digerinin ustunden atlamaz. Halka ici (K15) degismez.
 Degismeyenler: bosluk >= 1 mm (gercek kontur), cakisma 0, dondurme 0, grup sinir kutusunu asmaz.
 Hicbir parca onceki parcanin ortasini gecemez (sira bozulmaz)."""
 from __future__ import annotations
@@ -17,9 +21,10 @@ from __future__ import annotations
 import numpy as np
 from shapely import affinity
 from shapely.geometry import LineString, Point, Polygon
-from shapely.ops import unary_union
+from shapely.ops import nearest_points, unary_union
 
 TOL = 0.01                         # yerlesim icin cokgen tolerans (mm)
+VY_EN_BOY = 3.0                    # dikey yazi zincirinin ortanca en/boy orani en fazla (harf benzeri)
 
 
 class _G:
@@ -90,6 +95,73 @@ def _min_push(g, others, need, dirs=24):
     return np.zeros(2)
 
 
+def _exterior(g):
+    """Deliksiz bicim (ilerletmede parca baska parcanin deligine girmesin)."""
+    if g.is_empty:
+        return g
+    if g.geom_type == "Polygon":
+        return Polygon(g.exterior)
+    return unary_union([Polygon(p.exterior) for p in getattr(g, "geoms", []) if p.geom_type == "Polygon"])
+
+
+def _advance(g, obst, d, need, max_move):
+    """g'yi d yonunde, obst'a uzaklik need olana kadar (en fazla max_move) ilerletir. Her adim mevcut
+    uzaklik - need kadardir; boylece uzaklik hicbir zaman need'in altina inmez ve parca engelin icinden gecemez."""
+    if obst is None or obst.is_empty or max_move <= 0:
+        return 0.0
+    moved, cur = 0.0, g
+    for _ in range(100):
+        step = min(cur.distance(obst) - need, max_move - moved)
+        if step <= 0.002:
+            break
+        cur = affinity.translate(cur, *(d * step))
+        moved += step
+    return moved
+
+
+def _tracked_text(G, B, exclude):
+    """Harf araligi genis yazi ("I S T A N B U L"): ayni boy ve taban cizgisinde, araliklari duzenli,
+    aralarinda baska parca olmayan en az 4 parca. Doner: soldan saga parca zincirleri."""
+    idx = [i for i in range(G.n) if i not in exclude]
+    h = B[:, 3] - B[:, 1]
+    used, chains = set(), []
+    for s in sorted(idx, key=lambda i: B[i, 0]):
+        if s in used:
+            continue
+        ch = [s]
+        while True:
+            a = ch[-1]
+            best = None
+            for b in idx:
+                if b in used or b in ch or B[b, 0] <= B[a, 2]:
+                    continue
+                m = min(h[a], h[b])
+                if m <= 0 or m < 0.7 * max(h[a], h[b]):
+                    continue
+                if min(B[a, 3], B[b, 3]) - max(B[a, 1], B[b, 1]) < 0.7 * m or abs(B[a, 1] - B[b, 1]) > 0.2 * m:
+                    continue
+                gap = B[b, 0] - B[a, 2]
+                if gap > 12 * m:
+                    continue
+                if best is None or gap < best[0]:
+                    best = (gap, b)
+            if best is None:
+                break
+            gap, b = best
+            y0, y1 = min(B[a, 1], B[b, 1]), max(B[a, 3], B[b, 3])
+            between = [k for k in range(G.n) if k not in (a, b) and B[k, 0] < B[b, 0] and B[k, 2] > B[a, 2]
+                       and min(B[k, 3], y1) - max(B[k, 1], y0) > 0]
+            if between:
+                break
+            ch.append(b)
+        if len(ch) >= 4:
+            gaps = np.array([B[ch[k + 1], 0] - B[ch[k], 2] for k in range(len(ch) - 1)])
+            if gaps.max() <= 2.5 * max(np.median(gaps), 1e-6) and np.median(gaps) > 1.2 * np.median(h[ch]):
+                chains.append(ch)
+                used.update(ch)
+    return chains
+
+
 def _text_pieces(G):
     B = np.array([_bb(g) for g in G.base])
     size = np.maximum(B[:, 2] - B[:, 0], B[:, 3] - B[:, 1])
@@ -98,6 +170,10 @@ def _text_pieces(G):
     for r in _runs(B, list(range(G.n)), wratio=0.12):
         if len(r) >= 3 and np.median(size[r]) >= 0.15 * L:
             in_text.update(r)
+    tracked = _tracked_text(G, B, in_text)
+    for ch in tracked:
+        in_text.update(ch)
+    G.tracked = tracked
     return B, size, in_text
 
 
@@ -162,7 +238,170 @@ def _units(G, B, size, in_text, decor):
         others = G.geo([(k, off[k]) for k in range(G.n) if k != i])
         if G.base[i].distance(others) < G.need:
             off[i] = _min_push(G.base[i], others, G.need)
-    return list(units.values()), off
+    return list(units.values()), off, host
+
+
+def _settle_marks(G, units, off, host, marks=None):
+    """K20: harfin tam ustundeki nokta/sapka asagi, tam altindaki cengel yukari, harfine 1 mm kalana kadar
+    yaklastirilir; yatay konum degismez. Yalniz metin harfinin isaretleri (marks) icin ve aradaki bosluk parcanin
+    kendi yuksekligini gecmiyorsa. Sus parcalari burada degil, kume buzulmesinde (K22) komsularıyla birlikte hareket eder.
+    Harfin yaninda duran parca (T'nin kolu altindaki nokta) yerinde kalir."""
+    unit_of = {i: mem for mem in units for i in mem}
+    n = 0
+    for i, j in host.items():
+        if marks is not None and i not in marks:
+            continue
+        gi = affinity.translate(G.base[i], *off[i])
+        gj = affinity.translate(G.base[j], *off[j])
+        bi, bj = _bb(gi), _bb(gj)
+        hi = bi[3] - bi[1]
+        if min(bi[2], bj[2]) - max(bi[0], bj[0]) <= 0:
+            continue
+        if bi[1] >= bj[3] - 0.25 * hi:
+            d, gap = np.array([0.0, -1.0]), bi[1] - bj[3]
+        elif bi[3] <= bj[1] + 0.25 * hi:
+            d, gap = np.array([0.0, 1.0]), bj[1] - bi[3]
+        else:
+            continue
+        if gap > hi:
+            continue
+        others = [k for k in unit_of.get(i, [i, j]) if k != i]
+        obst = _exterior(G.geo([(k, off[k]) for k in others]))
+        m = _advance(gi, obst, d, G.need, max(gap, 0.0) + 0.5 * (bj[3] - bj[1]))
+        if m > 0:
+            off[i] = off[i] + d * m
+            n += 1
+    return n
+
+
+def _compact_cluster(G, mem, off, host, ring_top=None, marks=frozenset(), max_iter=150):
+    """K22: kademeli buzulme. Kume uyeleri ayni anda kumenin agirlik merkezine dogru, merkeze olan uzakliklariyla
+    orantili yaklasir (tasarimin kucultulmus hali gibi: duzen korunur). Iki grup 1 mm'ye geldiginde birbirine
+    yapisir ve sonra birlikte hareket eder (sepet + hiz cizgileri gibi). Her adim, en yakin cift icin guvenli adim
+    kadardir; uzaklik hicbir zaman 1 mm'nin altina inmez, parca digerinin ustunden gecemez.
+    Sabit gruplar: halka + deligindeki parcalar (K15); harf + isaretleri; ev sahibine zaten dokunan (<= 2 mm) parca."""
+    mset = set(mem)
+    ring_top = ring_top or {}
+    root = {}
+    for i in mem:
+        r = ring_top.get(i, i)
+        j = host.get(i)
+        if j is not None and j in mset:
+            gi = affinity.translate(G.base[i], *off[i])
+            gj = affinity.translate(G.base[j], *off[j])
+            if i in marks or gi.distance(gj) <= 2 * G.need:
+                r = ring_top.get(j, j)          # isaret / dokunan bagli parca ev sahibiyle birlikte
+        root[i] = r if r in mset else i
+    # kok zincirlerini coz
+    for i in mem:
+        r = root[i]
+        seen = {i}
+        while root.get(r, r) != r and r not in seen:
+            seen.add(r)
+            r = root[r]
+        root[i] = r
+    groups = {}
+    for i in mem:
+        groups.setdefault(root[i], []).append(i)
+    keys = list(groups)
+    if len(keys) < 2:
+        return 0
+    shift = {k: np.zeros(2) for k in keys}
+    base = {k: G.geo([(i, off[i]) for i in groups[k]]) for k in keys}
+    simp = {k: base[k].simplify(0.05) for k in keys}
+    area = {k: base[k].area for k in keys}
+    cen = sum(np.array(base[k].centroid.coords[0]) * area[k] for k in keys) / max(sum(area.values()), 1e-9)
+    comp = {k: k for k in keys}                # yapisan gruplar (birlesik bilesen)
+
+    def cf(k):
+        while comp[k] != k:
+            comp[k] = comp[comp[k]]
+            k = comp[k]
+        return k
+
+    def cur(k):
+        return affinity.translate(simp[k], *shift[k])
+    # tasarimda buyuk bir komsuya cok yakin duran kucuk grup (sepetin hiz cizgileri gibi) bastan ona yapisik
+    sz = {k: float(max(_bb(base[k])[2] - _bb(base[k])[0], _bb(base[k])[3] - _bb(base[k])[1])) for k in keys}
+    anchor = max(keys, key=lambda k: area[k])
+    for ka in keys:
+        if ka == anchor:
+            continue
+        cands = sorted((simp[ka].distance(simp[kb]), kb) for kb in keys
+                       if kb not in (ka, anchor) and area[ka] < 0.25 * area[kb])
+        if cands and cands[0][0] <= 0.5 * sz[ka]:
+            comp[cf(ka)] = cf(cands[0][1])
+    need = G.need + 0.06                       # sadelestirme (0,05 mm) payi: gercek konturda >= G.need
+    moved_any = False
+    for _ in range(max_iter):
+        roots = sorted({cf(k) for k in keys})
+        if len(roots) < 2:
+            break
+        members = {r: [k for k in keys if cf(k) == r] for r in roots}
+        geos = {k: cur(k) for k in keys}
+        rb = {r: np.array([min(_bb(geos[k])[0] for k in members[r]), min(_bb(geos[k])[1] for k in members[r]),
+                           max(_bb(geos[k])[2] for k in members[r]), max(_bb(geos[k])[3] for k in members[r])])
+              for r in roots}
+        vel = {}
+        for r in roots:
+            A = sum(area[k] for k in members[r])
+            c = sum((np.array(base[k].centroid.coords[0]) + shift[k]) * area[k] for k in members[r]) / max(A, 1e-9)
+            v = cen - c                         # kalan yolun tamami: dt = 1 merkeze varmak
+            # bir eksende kumenin geri kalaninin icinde kalan grup o eksende kaymaz (kutuyu kucultmez, duzeni bozar)
+            others = [rb[q] for q in roots if q != r]
+            ob = np.array([min(b[0] for b in others), min(b[1] for b in others),
+                           max(b[2] for b in others), max(b[3] for b in others)])
+            b = rb[r]
+            inside = [b[ax] >= ob[ax] - 0.25 * (b[ax + 2] - b[ax]) and b[ax + 2] <= ob[ax + 2] + 0.25 * (b[ax + 2] - b[ax])
+                      for ax in (0, 1)]
+            if not all(inside):
+                for ax in (0, 1):
+                    if inside[ax]:
+                        v[ax] = 0.0
+            else:                               # tamamen icerde: yalniz en yakin komsuya dogru tek eksende
+                mine = unary_union([geos[k] for k in members[r]])
+                rest = unary_union([geos[k] for q in roots if q != r for k in members[q]])
+                pa, pb = nearest_points(mine, rest)
+                w = np.array([pb.x - pa.x, pb.y - pa.y])
+                ax = int(np.argmax(np.abs(w)))
+                keep = v[ax] if v[ax] * w[ax] > 0 else 0.0
+                v = np.zeros(2)
+                v[ax] = keep
+            vel[r] = v
+        dt, touch = 1.0, []
+        for ia, ra in enumerate(roots):
+            for rb in roots[ia + 1:]:
+                rate = np.linalg.norm(vel[ra] - vel[rb])
+                if rate < 1e-9:
+                    continue
+                d = min(geos[ka].distance(geos[kb]) for ka in members[ra] for kb in members[rb])
+                gap = d - need
+                if gap <= 0.03:
+                    touch.append((ra, rb))
+                    continue
+                dt = min(dt, gap / rate)
+        for ra, rb in touch:
+            comp[cf(ra)] = cf(rb)
+        if touch:
+            continue
+        if dt < 1e-4:
+            break
+        for r in roots:
+            for k in members[r]:
+                shift[k] = shift[k] + vel[r] * dt
+        moved_any = True
+    if not moved_any:
+        return 0
+    # dogrulama (gercek konturla); bir cift 1 mm'nin altindaysa buzulme iptal
+    exact = {k: affinity.translate(base[k], *shift[k]) for k in keys}
+    for ia, ka in enumerate(keys):
+        for kb in keys[ia + 1:]:
+            if exact[ka].distance(exact[kb]) < G.need:
+                return 0
+    for k in keys:
+        for i in groups[k]:
+            off[i] = off[i] + shift[k]
+    return sum(1 for k in keys if np.linalg.norm(shift[k]) > 0.01)
 
 
 def _merge_units(units, groups_of_pieces):
@@ -199,7 +438,7 @@ def _ring_blocks(G, units):
                 if j not in owner or G.base[c].area > G.base[owner[j]].area:
                     owner[j] = c
     if not owner:
-        return units, 0
+        return units, 0, {}
     top = {}
     for j, c in owner.items():
         while c in owner:
@@ -214,7 +453,7 @@ def _ring_blocks(G, units):
     for mem in merged:
         cs = [c for c in blocks if c in mem]
         out.append([cs[0]] + [i for i in mem if i != cs[0]] if cs else mem)
-    return out, len(blocks)
+    return out, len(blocks), dict(top)
 
 
 def _vertical_text(B):
@@ -240,7 +479,9 @@ def _vertical_text(B):
     comp = {}
     for a in range(n):
         comp.setdefault(f(a), []).append(a)
-    return {a for c in comp.values() if len(c) >= 3 for a in c}
+    asp = [max(b[2] - b[0], b[3] - b[1]) / max(min(b[2] - b[0], b[3] - b[1]), 1e-9) for b in B]
+    # harf benzeri olmali: ust uste duran uzun cubuklar (hiz cizgileri) dikey yazi degildir
+    return {a for c in comp.values() if len(c) >= 3 and np.median([asp[k] for k in c]) <= VY_EN_BOY for a in c}
 
 
 def _decor_clusters(G, B, size, in_text):
@@ -338,13 +579,22 @@ def _fix_internal_gaps(G, units, off, size):
 
 
 def _words_and_order(G, units, off, blocks=frozenset()):
-    """K13/K17: satirlar, kelimeler ve okuma sirasi. blocks: halka/sus blogu birimleri (dikey yaziya katilmaz)."""
+    """K13/K17: satirlar, kelimeler ve okuma sirasi. blocks: halka/sus blogu birimleri (dikey yaziya katilmaz).
+    Harf araligi genis yazi (G.tracked) tek kelimedir (K18: harfler 1 mm'ye yaklasir)."""
     U = [G.geo([(i, off[i]) for i in mem]) for mem in units]
     UB = np.array([_bb(u) for u in U])
     n = len(units)
     uh, uw = UB[:, 3] - UB[:, 1], UB[:, 2] - UB[:, 0]
     words, singles = [], []
-    for li, ln in enumerate(_runs(UB, list(range(n)))):
+    unit_of_root = {mem[0]: k for k, mem in enumerate(units)}
+    taken = set()
+    for ti, ch in enumerate(getattr(G, "tracked", [])):
+        us = [unit_of_root[p] for p in ch if p in unit_of_root]
+        if len(us) >= 2:
+            words.append(dict(kind="h", units=sorted(us, key=lambda a: UB[a, 0]), line=("t", ti)))
+            taken.update(us)
+    rest = [k for k in range(n) if k not in taken]
+    for li, ln in enumerate(_runs(UB, rest)):
         if len(ln) == 1:
             singles.append(ln[0])
             continue
@@ -379,10 +629,12 @@ def _words_and_order(G, units, off, blocks=frozenset()):
     for a in singles:
         vg.setdefault(vf(a), []).append(a)
     for g in vg.values():
-        if len(g) > 1:
+        asp = np.median([max(uw[a], uh[a]) / max(min(uw[a], uh[a]), 1e-9) for a in g])
+        if len(g) > 1 and asp <= VY_EN_BOY:
             words.append(dict(kind="v", units=sorted(g, key=lambda a: -UB[a, 3]), line=None))
         else:
-            words.append(dict(kind="h", units=g, line=None))
+            for a in g:                         # harf benzeri olmayan ust uste parcalar: ayri ayri
+                words.append(dict(kind="h", units=[a], line=None))
     for wd in words:
         wb = UB[wd["units"]]
         wd["bb"] = (wb[:, 0].min(), wb[:, 1].min(), wb[:, 2].max(), wb[:, 3].max())
@@ -419,16 +671,10 @@ def _slide(geom, placed, start, d, smax, need):
     if placed is None or smax <= 0:
         return start
     g0 = affinity.translate(geom, *start)
-    if affinity.translate(g0, *(d * smax)).distance(placed) >= need:
-        return start + d * smax
-    lo, hi = 0.0, smax
-    for _ in range(12):
-        mid = (lo + hi) / 2
-        if affinity.translate(g0, *(d * mid)).distance(placed) >= need:
-            lo = mid
-        else:
-            hi = mid
-    return start + d * lo
+    if g0.distance(placed) < need:
+        return start
+    # guvenli ilerletme: ince konturlu harfin cizgisinin icinden atlayip deligine girmez (eski "sonuna atla" yerine)
+    return start + d * _advance(g0, placed, d, need, smax)
 
 
 def _fix_vertical(G, units, off, wd):
@@ -503,18 +749,24 @@ def _chunks(G, wd_items, limit, frag=None):
     return [[x for c in ch for x in c] for ch in out]
 
 
-def _layout(G, fixed, W):
-    """Akis: kelime parcalari satira, satirlar asagi; satir ici ve satirlar arasi gercek konturla yaklastirma."""
+def _layout(G, fixed, W, lines=None):
+    """Akis: kelime parcalari satira, satirlar asagi; satir ici ve satirlar arasi gercek konturla yaklastirma.
+    Satirdaki parcalar alttan hizalanir; ancak tasarimda ayni satirdaki kelimeler (lines) yan yana dusunce
+    tasarimdaki ortak taban cizgilerini korur (K21: HOS'un cengeli kelimeyi kaldirmaz)."""
     need = G.need
     rows, row = [], []
     row_geo, row_right, last_mid = None, 0.0, 0.0
+    last_line, last_y = None, 0.0
     frag = []
-    for it in fixed:
+    for wi, it in enumerate(fixed):
+        ln = lines[wi] if lines is not None else None
         for ch in _chunks(G, it, W, frag):
             g = G.geo(ch)
             b = _bb(g)
+            same = row and ln is not None and ln == last_line
+            bl = -last_y if same else b[1]
             if row:
-                start = np.array([row_right + need - b[0], -b[1]])
+                start = np.array([row_right + need - b[0], -bl])
                 smax = max(min(b[2] - b[0], row_right + need - last_mid), 0.0)
                 pos = _slide(g, row_geo, start, np.array([-1.0, 0.0]), smax, need)
                 if pos[0] + b[0] < 0:
@@ -525,6 +777,7 @@ def _layout(G, fixed, W):
             if not row:
                 pos = np.array([-b[0], -b[1]])
             row.append([(i, t + pos) for i, t in ch])
+            last_line, last_y = ln, pos[1]
             last_mid = pos[0] + (b[0] + b[2]) / 2
             gp = affinity.translate(g, *pos)
             row_geo = gp if row_geo is None else unary_union([row_geo, gp])
@@ -577,13 +830,25 @@ def _arrange(pieces, cfg, max_w=None, max_h=None, extra=0.0, decor_on=True):
     dots = _text_dots(G, B, size, in_text)       # K14: harf noktalari sus kumesine girmez
     decor = _decor_clusters(G, B, size, in_text | dots) if decor_on else []
     n_decor = len(decor)
-    units, off = _units(G, B, size, in_text, decor)
-    units, n_ring = _ring_blocks(G, units)
+    units, off, host = _units(G, B, size, in_text, decor)
+    units, n_ring, ring_top = _ring_blocks(G, units)
+    ring_set = set(ring_top) | set(ring_top.values())
+    n_marks = 0
+    if nc.get("sirali_isaret_yaklastir", True):           # K20 (halka ici K15 geregi degismez)
+        n_marks = _settle_marks(G, units, off, {i: j for i, j in host.items()
+                                                if i not in ring_top and j not in ring_top and j in in_text}, dots)
     units = _fix_internal_gaps(G, units, off, size)
     dec_pieces = {i for c in decor for i in c}
+    n_comp = 0
+    if nc.get("sirali_kume_sikistir", True):              # K22
+        for mem in units:
+            # sus kumesi ya da metin harfi olmayan bir parcaya bagli parcalardan olusan birim
+            if len(mem) > 1 and (any(i in dec_pieces for i in mem) or mem[0] not in in_text):
+                n_comp += _compact_cluster(G, mem, off, host, ring_top, dots)
     blocks = {k for k, mem in enumerate(units) if len(mem) > 2 or any(i in dec_pieces for i in mem)}
     seq, U = _words_and_order(G, units, off, blocks)
     fixed = [_fix_word(G, units, off, wd) for wd in seq]
+    lines = [wd["line"] for wd in seq]
     lo = max(_bb(u)[2] - _bb(u)[0] for u in U) + 0.01
     for wd, it in zip(seq, fixed):            # K17: dikey yazinin harfleri yan yana -> satir en az iki harf alir
         if wd["kind"] == "v" and len(it) >= 2:
@@ -597,7 +862,7 @@ def _arrange(pieces, cfg, max_w=None, max_h=None, extra=0.0, decor_on=True):
     hi = max(lo * 1.01, tot)
     cands = []
     for W in np.unique(np.geomspace(lo, hi, nc.get("sirali_genislik_sayisi", 60))):
-        tr, w, h, nr, nfrag = _layout(G, fixed, W)
+        tr, w, h, nr, nfrag = _layout(G, fixed, W, lines)
         over = max(0.0, w - (max_w or np.inf)) + max(0.0, h - (max_h or np.inf))
         cands.append(dict(trans=tr, w=w, h=h, rows=nr, W=float(W), area=w * h, asp=max(w, h) / max(min(w, h), 1e-9),
                           over=over, frag=nfrag))
@@ -610,5 +875,6 @@ def _arrange(pieces, cfg, max_w=None, max_h=None, extra=0.0, decor_on=True):
     amin = min(c["area"] for c in shaped)
     tol = nc.get("sirali_alan_toleransi", 0.02)
     best = min([c for c in shaped if c["area"] <= amin * (1 + tol)], key=lambda c: (c["asp"], c["area"]))
-    best.update(words=len(seq), units=len(units), ring_blocks=n_ring, decor_blocks=n_decor, candidates=len(cands))
+    best.update(words=len(seq), units=len(units), ring_blocks=n_ring, decor_blocks=n_decor, candidates=len(cands),
+                marks_settled=n_marks, cluster_moves=n_comp)
     return best

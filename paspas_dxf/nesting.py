@@ -635,7 +635,8 @@ def _nest_ordered(pieces, cfg, gap, max_w, max_h):
     w, h = b[2] - b[0], b[3] - b[1]
     tr = {i: v - (b[0], b[1]) for i, v in tr.items()}
     over = max(0.0, w - (max_w or float("inf"))) + max(0.0, h - (max_h or float("inf")))
-    st = {k: a[k] for k in ("rows", "words", "units", "ring_blocks", "decor_blocks", "candidates", "W", "decor_relaxed")}
+    st = {k: a[k] for k in ("rows", "words", "units", "ring_blocks", "decor_blocks", "candidates", "W", "decor_relaxed",
+                            "marks_settled", "cluster_moves") if k in a}
     st["seconds"] = time.time() - t0
     return dict(trans=tr, w=w, h=h, area=w * h, min_gap=mind, overlaps=ov, median_gap=med, mode="sirali",
                 over=over, stats=st)

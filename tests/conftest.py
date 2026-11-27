@@ -37,7 +37,7 @@ def pipeline_upto_vector(n):
     sc = compute_scale(info, cfg)
     sep = separate(arr, cfg)
     rep = cleanup_artifacts(sep, cfg)
-    vec = vectorize(sep.label, sep.cov, sep.other, cfg)
+    vec = vectorize(sep.label, sep.cov, sep.other, cfg, sep.rgb, [c.rgb for c in sep.colors])
     return cfg, info, sc, sep, rep, vec
 
 

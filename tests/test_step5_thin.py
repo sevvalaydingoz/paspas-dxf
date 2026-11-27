@@ -22,7 +22,7 @@ def _scale1():
 def _run(img):
     sep = separate(img, CFG)
     rep = cleanup_artifacts(sep, CFG)
-    vec = vectorize(sep.label, sep.cov, sep.other, CFG)
+    vec = vectorize(sep.label, sep.cov, sep.other, CFG, sep.rgb, [c.rgb for c in sep.colors])
     return sep, rep, vec, analyze(sep, vec, rep, _scale1(), CFG)
 
 
