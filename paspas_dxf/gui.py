@@ -432,9 +432,9 @@ def oz_test(giris, cikis, sonuc_json):
                  listeler={d: list(app.listeler[d].get(0, "end")) for d in app.listeler},
                  satirlar={app.tv.item(i, "text"): app.tv.item(i, "values")[0] for i in app.tv.get_children()},
                  progress=[float(app.pb.cget("value")), float(app.pb.cget("maximum"))])
-    ilk = sorted(Path(giris).iterdir())
-    tifs = [p for p in ilk if p.suffix.lower() in (".tif", ".tiff")]
-    if tifs:
+    basarili = [s.dosya for s in app.listeler[BASARILI].kayit]
+    tifs = [Path(p) for p in basarili] or [p for p in sorted(Path(giris).iterdir()) if p.suffix.lower() in (".tif", ".tiff")]
+    if tifs:                                     # tekli sekmesi: toplu islemde basarili olan ilk dosya
         app.v_tif.set(str(tifs[0]))
         app.v_dxf.set(str(Path(cikis) / "tekli" / (tifs[0].stem + ".dxf")))
         app._tekli_baslat()
@@ -442,7 +442,9 @@ def oz_test(giris, cikis, sonuc_json):
         while app.calisiyor and time.time() - t0 < 1800:
             app.update()
             time.sleep(0.05)
-        sonuc.update(tekli=app.l_tekli.cget("text"), tekli_metin=app.t_tekli.get("1.0", "end")[:2000])
+        sonuc.update(tekli=app.l_tekli.cget("text"), tekli_metin=app.t_tekli.get("1.0", "end")[:2000],
+                     tekli_dosya=str(tifs[0]), tekli_durum=app.tekli_sonuc.durum if app.tekli_sonuc else None,
+                     tekli_dxf_var=bool(app.tekli_sonuc and app.tekli_sonuc.dxf and Path(app.tekli_sonuc.dxf).exists()))
     Path(sonuc_json).write_text(json.dumps(sonuc, ensure_ascii=False, indent=1), encoding="utf-8")
     app._kapat()
     return 0

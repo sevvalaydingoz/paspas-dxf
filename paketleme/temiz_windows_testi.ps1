@@ -4,7 +4,10 @@ param([Parameter(Mandatory=$true)][string]$Exe, [string]$Ornekler = "ornekler\ti
 $ErrorActionPreference = "Stop"
 $Exe = (Resolve-Path $Exe).Path
 $py = Get-Command python -ErrorAction SilentlyContinue
-Write-Host "PATH'te python: $(if ($py) { $py.Source } else { 'YOK (beklenen)' })"
+if (-not $py) { $pyMsg = "YOK (beklenen)" }
+elseif ($py.Source -match "WindowsApps") { $pyMsg = "YOK (yalniz Microsoft Store kisayolu: $($py.Source))" }
+else { $pyMsg = "VAR: $($py.Source)" }
+Write-Host "PATH'te python: $pyMsg"
 $tmp = Join-Path $env:TEMP ("paspas_test_" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $tmp | Out-Null
 function Calistir($argumanlar) {
@@ -29,8 +32,9 @@ if ($rc -ne 0 -or -not (Test-Path $dxf)) { $hatalar += "tekli" }
 $res = Join-Path $tmp "gui.json"
 $rc = Calistir @("--gui-test", "`"$Ornekler`"", "`"$(Join-Path $tmp 'gui')`"", "`"$res`"")
 $g = Get-Content $res -Raw -Encoding UTF8 | ConvertFrom-Json
-Write-Host "Arayuz: cikis=$rc ozet='$($g.ozet)' tekli='$($g.tekli)'"
-if ($rc -ne 0 -or $g.ozet -notmatch "Toplam: 5" -or $g.listeler.basarili.Count -ne 2 -or $g.listeler.hatali.Count -ne 2 -or $g.listeler.onay_bekliyor.Count -ne 1) { $hatalar += "arayuz" }
+Write-Host "Arayuz: cikis=$rc ozet='$($g.ozet)' tekli=$($g.tekli_durum) ($($g.tekli_dosya)) dxf=$($g.tekli_dxf_var)"
+if ($rc -ne 0 -or $g.ozet -notmatch "Toplam: 5" -or $g.listeler.basarili.Count -ne 2 -or $g.listeler.hatali.Count -ne 2 -or $g.listeler.onay_bekliyor.Count -ne 1) { $hatalar += "arayuz toplu" }
+if ($g.tekli_durum -ne "basarili" -or -not $g.tekli_dxf_var) { $hatalar += "arayuz tekli" }
 # 4) Istege bagli: referans TIFF'ler (9 dosya: 8 basarili + 10.tif onay bekliyor)
 if ($Referanslar -and (Test-Path $Referanslar)) {
   $out4 = Join-Path $tmp "referans"

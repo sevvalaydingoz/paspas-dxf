@@ -25,3 +25,20 @@ jobs:
         run: |
           $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -notmatch 'Python|hostedtoolcache' }) -join ';'
           powershell -ExecutionPolicy Bypass -File paketleme/temiz_windows_testi.ps1 -Exe app/PaspasDXF/PaspasDXF.exe -Ornekler ornekler/tiff -Referanslar refdata
+  yayinla:
+    # testler gecerse exe zip'i GitHub Releases'e konur (kalici indirme baglantisi; artifact 90 gunde silinir)
+    needs: temiz-windows-testi
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: PaspasDXF-windows}
+      - name: Surum yayinla
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          V=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' paspas_dxf/__init__.py)
+          TAG="v${V}-derleme${{ github.run_number }}"
+          gh release create "$TAG" PaspasDXF-windows.zip --title "Paspas DXF $V (derleme ${{ github.run_number }})" \
+            --notes "Windows exe. Temiz Windows testi gecti (toplu, tekli, arayuz). Kurulum: zip'i acin, PaspasDXF.exe'ye cift tiklayin. Ayrinti: README."
