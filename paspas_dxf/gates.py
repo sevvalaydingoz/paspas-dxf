@@ -147,7 +147,8 @@ def gate_detail(thin_report):
     loss = thin_report.detail_loss
     if loss:
         return Gate("Detay kaybi", KALDI, f"{len(loss)} belirgin ince iz konturlanamadi (K2)")
-    return Gate("Detay kaybi", GECTI, f"kayip yok (kirinti {thin_report.removed_crumbs}, dikis {thin_report.removed_seams} temizlendi)")
+    return Gate("Detay kaybi", GECTI, f"kayip yok (kirinti {thin_report.removed_crumbs}, dikis {thin_report.removed_seams}, "
+                                      f"kucuk leke {getattr(thin_report, 'removed_specks', 0)} temizlendi)")
 
 
 def gate_closed(sheet):

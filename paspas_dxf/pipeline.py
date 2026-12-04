@@ -30,7 +30,7 @@ def convert(tif, out_dxf, cfg=None, ref_dxf=None, report_html=None, report_json=
     sc = compute_scale(info, cfg)
     progress("renk ayristirma...")
     sep = separate(arr, cfg, catalog)
-    crep = cleanup_artifacts(sep, cfg)
+    crep = cleanup_artifacts(sep, cfg, mm_per_px=sc.px_mm * sc.s)
     progress("vektorlestirme...")
     vec = vectorize(sep.label, sep.cov, sep.other, cfg, sep.rgb, [c.rgb for c in sep.colors])
     thin = analyze(sep, vec, crep, sc, cfg)

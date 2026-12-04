@@ -75,6 +75,7 @@ def build_report(res, cfg):
         detay=dict(orta_cizgi_onayi_gerekli=thin.needs_approval, detay_kaybi=len(thin.detail_loss),
                    ince_olcumler=dict(Counter(i.status for i in thin.items)),
                    temizlenen_kirinti=thin.removed_crumbs, temizlenen_dikis=thin.removed_seams,
+                   silinen_kucuk_leke=getattr(thin, "removed_specks", 0),
                    kayip_bilesen=len(thin.lost_components), boyun_uyarisi=len(thin.necks)),
         uyarilar=dict(kucuk_leke=len(w.specks), ince_parca=len(w.thin_pieces), dar_ara=len(w.narrow_gaps)),
         kenar_duzeltme=_kenar(res, cfg),
@@ -153,7 +154,7 @@ def to_html(rep):
     d = rep["detay"]
     parts += ["<h2>Detay ve uyarilar</h2>",
               _table([("Orta cizgi onayi gerekli", d["orta_cizgi_onayi_gerekli"]), ("Detay kaybi", d["detay_kaybi"]),
-                      ("Ince cizgi olcumleri", d["ince_olcumler"]), ("Temizlenen kirinti / dikis", f"{d['temizlenen_kirinti']} / {d['temizlenen_dikis']}"),
+                      ("Ince cizgi olcumleri", d["ince_olcumler"]), ("Temizlenen kirinti / dikis / kucuk leke", f"{d['temizlenen_kirinti']} / {d['temizlenen_dikis']} / {d.get('silinen_kucuk_leke', 0)}"),
                       ("Kucuk leke / ince parca / dar ara", f"{rep['uyarilar']['kucuk_leke']} / {rep['uyarilar']['ince_parca']} / {rep['uyarilar']['dar_ara']}"),
                       ("Kenar duzeltme", (f"{rep['kenar_duzeltme']['durum']}: {rep['kenar_duzeltme']['duzeltilen_sinir']} / "
                                           f"{rep['kenar_duzeltme']['toplam_sinir']} sinir, kaynak gecis bandi "

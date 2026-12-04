@@ -6,7 +6,8 @@
   "onay bekliyor" durumuna gecer, DXF yazilmaz.
 - Belirsiz durumlarda mevcut kontur korunur ve raporlanir.
 - Hicbir detay alanina gore silinmez; yalniz kirinti_px altindaki kenar yumusatma
-  kirintilari ve iki renk arasindaki dikis kusurlari komsuya katilir (raporlanir).
+  kirintilari, iki renk arasindaki dikis kusurlari ve (04.12.2026'dan beri, kullanici istegi)
+  alani kucuk_leke_sil_mm2 altindaki lekeler komsuya katilir (raporlanir).
 """
 from __future__ import annotations
 
@@ -38,6 +39,8 @@ class ThinReport:
     removed_crumb_px: int = 0
     removed_seams: int = 0
     removed_seam_px: int = 0
+    removed_specks: int = 0           # alani kucuk_leke_sil_mm2 altindaki leke / delik (cevre renge katildi)
+    removed_speck_px: int = 0
     lost_components: list = field(default_factory=list)
     residual_specks: int = 0          # aciklanamayan kucuk izler (rapor icin; cogu kenar kalintisi)
     residual_px: int = 0
@@ -80,7 +83,9 @@ def _profile_width(mask_cov, skel, mmpp):
 
 def analyze(sep, vec, cleanup_rep, sc, cfg) -> ThinReport:
     rep = ThinReport(removed_crumbs=cleanup_rep.crumb_components, removed_crumb_px=cleanup_rep.crumb_pixels,
-                     removed_seams=cleanup_rep.seam_components, removed_seam_px=cleanup_rep.seam_pixels)
+                     removed_seams=cleanup_rep.seam_components, removed_seam_px=cleanup_rep.seam_pixels,
+                     removed_specks=getattr(cleanup_rep, "speck_components", 0),
+                     removed_speck_px=getattr(cleanup_rep, "speck_pixels", 0))
     mmpp = sc.px_mm * sc.s
     H, W = sep.label.shape
     k3 = np.ones((3, 3), np.uint8)

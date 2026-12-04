@@ -27,6 +27,7 @@ class Chain:
     width: float = 0.0         # kaynak gecis bandi genisligi (px)
     cracks: np.ndarray = None  # zinciri olusturan catlak kimlikleri
     regular: bool = False      # kenar duzeltme uygulandi mi
+    smoothed: bool = False     # keskin kaynakta merdiven yumusatmasi (regular ile birlikte)
 
 
 @dataclass
@@ -377,6 +378,10 @@ def vectorize(label, cov, other, cfg, rgb=None, palette=None) -> Vectorization:
             img_w = float(a[o, 0][np.searchsorted(cw, cw[-1] / 2.0)])   # uzunluk agirlikli medyan
         if img_w >= float(vc.get("duzeltme_goruntu_esik_px", 3.0)):
             thr = float(vc.get("duzeltme_alt_esik_px", 2.0))         # kaynak genel olarak bulanik
+    # keskin (kenar yumusatmasiz) kaynakta sinir piksel merdivenini izler: 72 DPI'da 1 px ~0,35 mm'lik basamaklar
+    # cizgide dalga olarak gorunur. Bu zincirler de duzeltilir; merdiven, en az keskin_kenar_px genisliginde bir
+    # belirsizlik bandi sayilir (once/sonra sapma siniri daha siki).
+    sharp_w = float(vc.get("keskin_kenar_px", 0.0)) if mode != "kapali" else 0.0
     for ci, c in enumerate(chains):
         if c.left == OUT or c.right == OUT:
             c.segs = [straight(c.pts[i], c.pts[i + 1]) for i in range(len(c.pts) - 1)] if not c.closed else []
@@ -384,13 +389,26 @@ def vectorize(label, cov, other, cfg, rgb=None, palette=None) -> Vectorization:
         if ws is not None:
             c.width = float(ws[ci])
             if c.width >= thr:
-                try:
-                    segs = fit_regular(c.pts, c.closed, c.width, snap)
-                except Exception:
-                    segs = None
-                if segs and _regular_ok(c, segs):
-                    c.segs = segs
-                    c.regular = True
+                wf, sharp = c.width, False
+            else:                                             # kucuk sekil (goz, nokta) az yumusatilir
+                ext = float(np.ptp(c.pts, axis=0).max()) if len(c.pts) > 1 else 0.0
+                wf, sharp = max(c.width, min(sharp_w, float(vc.get("keskin_boyut_kat", 0.12)) * ext)), True
+            if c.width >= thr or sharp_w > 0:
+                # keskin kaynakta guvenlik denetimini gecemeyen zincir daha az yumusatmayla yeniden denenir
+                tries = [wf] if not sharp else [v for v in (wf, 0.75 * wf, 0.5 * wf) if v >= min(wf, 1.5)]
+                done = False
+                for wt in tries:
+                    try:
+                        segs = fit_regular(c.pts, c.closed, wt, snap, straight_runs=sharp, curve_tol=err if sharp else None)
+                    except Exception:
+                        segs = None
+                    if segs and _regular_ok(c, segs, wt if sharp else None, vc if sharp else None):
+                        c.segs = segs
+                        c.regular = True
+                        c.smoothed = sharp
+                        done = True
+                        break
+                if done:
                     continue
         _std_fit(c, err, k, ang)
     vec = Vectorization(H, W, regions, chains, [], OUT, rmap)
@@ -403,9 +421,10 @@ def vectorize(label, cov, other, cfg, rgb=None, palette=None) -> Vectorization:
 def _std_fit(c, err, k, ang):
     c.segs = _fit_closed(c.pts, err, k, ang) if c.closed else _fit_open(c.pts, err, k, ang)
     c.regular = False
+    c.smoothed = False
 
 
-def _regular_ok(c, segs):
+def _regular_ok(c, segs, w_sharp=None, vc=None):
     """Duzeltilmis egri ham sinirdan kopmamali: her ham nokta egriye en fazla max(2, 1.5 w) px, egri de
     ham sinira en fazla max(3, 5.5 w) px uzak olabilir (kose sivriltme payi). (ham->egri 1,5 w: kaynaktaki
     hafif siskinlik duz cizgiye cekilebilir; dar yarik gibi gercek kayiplar bunun cok ustundedir.) Aksi halde dar bir girinti
@@ -419,9 +438,20 @@ def _regular_ok(c, segs):
     m = np.maximum(np.ceil(L / 0.5).astype(int), 1)
     dense = np.vstack([P[i] + np.outer(np.arange(m[i]) / m[i], d[i]) for i in range(len(d))] + [P[-1:]])
     d1, _ = cKDTree(dense).query(c.pts)
+    d2, _ = cKDTree(c.pts).query(dense)
+    if w_sharp is not None:                                   # keskin kaynak: merdiven basamagi kadar sapma
+        if not (d1.max() <= max(1.2, float(vc.get("keskin_sapma_kat", 0.75)) * w_sharp)
+                and d2.max() <= max(2.5, float(vc.get("keskin_kose_kat", 1.5)) * w_sharp)):
+            return False
+        if c.closed and len(c.pts) > 2:                       # kapali sekil alanini korumali (goz, delik)
+            def area(Q):
+                return 0.5 * abs(float(np.dot(Q[:, 0], np.roll(Q[:, 1], 1)) - np.dot(Q[:, 1], np.roll(Q[:, 0], 1))))
+            a0 = area(np.asarray(c.pts, float))
+            if a0 > 0 and abs(area(P) - a0) > float(vc.get("keskin_alan_payi", 0.06)) * a0:
+                return False
+        return True
     if d1.max() > max(2.0, 1.5 * c.width):
         return False
-    d2, _ = cKDTree(c.pts).query(dense)
     return bool(d2.max() <= max(3.0, 5.5 * c.width))
 
 

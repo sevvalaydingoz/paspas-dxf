@@ -82,7 +82,7 @@ def test_blur_measure_separates_sources():
     assert vb.source_width >= 3.0
     assert vc.source_width < 2.0
     assert all(c.regular for c in _inner(vb))
-    assert not any(c.regular for c in _inner(vc))
+    assert not any(c.regular and not c.smoothed for c in _inner(vc))   # keskin kaynak: yalniz merdiven yumusatmasi (Adim 17)
 
 
 def test_straight_edges_and_sharp_corners():

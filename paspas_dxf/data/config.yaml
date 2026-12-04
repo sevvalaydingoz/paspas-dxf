@@ -15,6 +15,7 @@ renk:
   cekirdek_l1: 6              # bir pikselin "tam renk" sayilmasi icin RGB L1 farki
   komsuluk_px: 3              # R10: kenar pikseli icin aday renk komsulugu (12 gibi 3-4 px yumusak kenarlar icin 3)
   kirinti_px: 2               # R37: bu alanin altindaki bolgeler (AA kirintisi) komsuya katilir
+  kucuk_leke_sil_mm2: 5.0      # alani bundan kucuk leke ve delikler cevre renge katilir (0: kapali); referanslarda elle tutulan en kucuk kontur 6,0 mm2
   belirsiz_bolge_min_px: 9    # palete uymayan duz, dolu ic bolge (px) bu alandan buyukse "belirsiz bolge" raporlanir
 
 katalog_eslesme:              # R11 (CIE Lab / CIEDE2000). Renk basina tolerans: catalog.yaml 'eslesme_toleransi'
@@ -34,6 +35,9 @@ vektor:
   duzeltme_goruntu_esik_px: 3.0  # goruntunun medyan gecis bandi bunu asarsa kaynak bulanik sayilir...
   duzeltme_alt_esik_px: 2.0   # ...ve gecis bandi bunu asan tum sinirlar duzeltilir
   duzeltme_eksen_derece: 1.0  # duzeltilen duz kenar yatay/dikeye bu kadar yakinsa tam yatay/dikey
+  keskin_kenar_px: 4.0        # keskin kaynakta (kenar yumusatmasiz, piksel merdiveni) sinirlar da duzeltilir: merdiven bu genislikte
+                              # belirsizlik sayilir (0: kapali). Kucuk sekillerde 0,12 x boyut ile sinirli; denetimi gecemeyen zincir
+                              # 0,75 ve 0,5 kat ile yeniden denenir, yine gecemezse standart oturtma
 
 ince_cizgi:                   # R38, R39
   esik_mm: 0.2

@@ -281,8 +281,98 @@ def _drop_soft_curve_corners(R, G, cs, closed, w, e, sig, tol_line):
     return cs
 
 
-def fit_regular(pts, closed, w, snap_deg=1.0):
-    """pts: ham sinir noktalari (px). Acik zincirde ilk ve son nokta sabit dugumdur. Doner: Bezier listesi."""
+DUZ_PARCA_MIN = 10.0     # egri araligi icindeki duz bolum en az max(20 px, 10 w) uzunlukta
+DUZ_PARCA_TOL = 0.08     # duz bolum toleransi (yumusatilmis noktalar): max(0,3 px, 0,08 w)
+DUZ_BIRLESTIR_DERECE = 1.5   # ayni dogrultudaki ardisik duz bolumler (kaynakta 1 px kayma) tek cizgi olur...
+DUZ_BIRLESTIR_TOL = 2.5      # ...birlesik bolum toleransi bu kat ile sinirli
+PURUZ_KAT = 3.0          # keskin kaynakta egri toleransi: puruz (ham ile yumusatilmis sinir farkinin %90'i) x bu kat
+
+
+def _straight_runs(P, w):
+    """Egri araligi icinde uzun duz bolumler (harf govdesi gibi): (bas, son) indeksleri. Yumusatma, duz govde ile
+    omuz egrisini tek egriye cevirip govdeyi bukmesin diye bu bolumler duz cizgi olarak oturtulur."""
+    n = len(P)
+    Lmin = int(max(20, DUZ_PARCA_MIN * w))
+    tol = max(0.3, DUZ_PARCA_TOL * w)
+
+    def res(Q):
+        c, d, _ = _line_fit(Q)
+        q = Q - c
+        return float(np.abs(q[:, 0] * d[1] - q[:, 1] * d[0]).max())
+    runs, i = [], 0
+    while i + Lmin <= n:
+        if res(P[i:i + Lmin]) > tol:
+            i += max(1, Lmin // 6)
+            continue
+        j = i + Lmin
+        while j < n and res(P[i:j + 1]) <= tol:
+            j += 1
+        runs.append((i, j - 1))
+        i = j
+    # ayni dogrultuda ardisik bolumler arasina basamak girmesin (kaynaktaki 1 px'lik kayma): birlestirilir.
+    # Egride ardisik bolumlerin dogrultusu doner, birlesmez.
+    merged = []
+    for a, b in runs:
+        if merged and a - merged[-1][1] <= Lmin:
+            a0, b0 = merged[-1]
+            d0, d1 = _line_fit(P[a0:b0 + 1])[1], _line_fit(P[a:b + 1])[1]
+            if abs(float(d0 @ d1)) >= np.cos(np.radians(DUZ_BIRLESTIR_DERECE)) and res(P[a0:b + 1]) <= DUZ_BIRLESTIR_TOL * tol:
+                merged[-1] = (a0, b)
+                continue
+        merged.append((a, b))
+    return merged
+
+
+def _curve_with_lines(P, tl, tr, w, tol_curve, snap_deg):
+    """P (yumusatilmis, uclari sabit) egrisini, icindeki uzun duz bolumleri duz cizgi yaparak oturtur;
+    duz bolum ile egri birlesimleri teget surekli."""
+    runs = _straight_runs(P, w)
+    if not runs:
+        return fit_cubic(P, tl, tr, tol_curve, allow_straight=False)
+    pieces, last, last_t = [], 0, tl
+    for a, b in runs:
+        Q = P[a:b + 1]
+        c, d, _ = _line_fit(Q)
+        if np.dot(d, Q[-1] - Q[0]) < 0:
+            d = -d
+        if snap_deg > 0:
+            ext = float(np.ptp((Q - c) @ d))
+            d2 = _snap(d, max(snap_deg, min(4.0, np.degrees(np.arctan2(0.3 * w, max(ext, 1e-6))))))
+            if np.dot(d2, d) < 0:
+                d2 = -d2
+            d = d2
+        A = c + ((Q[0] - c) @ d) * d if a > 0 else P[0]
+        B = c + ((Q[-1] - c) @ d) * d if b < len(P) - 1 else P[-1]
+        if a > 0:
+            C = np.vstack([P[last:a], A]) if a - last >= 1 else np.vstack([P[last], A])
+            C[0] = P[last] if last == 0 else C[0]
+            pieces.append(("c", C, last_t, -d))
+        pieces.append(("l", A, B))
+        last, last_t = b, d
+        P = P.copy()
+        P[b] = B
+    if last < len(P) - 1:
+        pieces.append(("c", P[last:], last_t, tr))
+    segs = []
+    for pc in pieces:
+        if pc[0] == "l":
+            segs.append(straight(pc[1], pc[2]))
+        else:
+            C = pc[1]
+            if len(C) < 3:
+                segs.append(straight(C[0], C[-1]))
+            else:
+                segs += fit_cubic(C, pc[2], pc[3], tol_curve, allow_straight=False)
+    for i in range(len(segs) - 1):
+        segs[i + 1][0] = segs[i][3]
+    return segs
+
+
+def fit_regular(pts, closed, w, snap_deg=1.0, straight_runs=False, curve_tol=None):
+    """pts: ham sinir noktalari (px). Acik zincirde ilk ve son nokta sabit dugumdur. Doner: Bezier listesi.
+    curve_tol: verilirse (keskin kaynak) egri toleransi sinirdaki olculen puruze gore secilir: temiz kenarda
+    bu deger (standart Bezier toleransi; daire yuvarlak kalir), merdivenli / puruzlu kenarda PURUZ_KAT x puruz,
+    en fazla belirsizlik genisligine bagli tolerans (dalga izlenmez)."""
     pts = np.asarray(pts, float)
     if len(pts) < 3:
         return [straight(pts[0], pts[-1])] if not closed and len(pts) >= 2 else []
@@ -295,6 +385,9 @@ def fit_regular(pts, closed, w, snap_deg=1.0):
     e = max(1, int(np.ceil(YUVARLAMA * w)))
     tol_line = max(0.6, CIZGI_TOL * w)
     tol_curve = max(0.6, EGRI_TOL * w)
+    if curve_tol is not None:
+        puruz = float(np.percentile(np.linalg.norm(R - _gauss(R, EGRI_YUMUSATMA * w, closed), axis=1), 90))
+        tol_curve = min(max(curve_tol, PURUZ_KAT * puruz), tol_curve)
     sig = EGRI_YUMUSATMA * w
     cs = _merge_collinear(R, cs, closed, w, e, sig, tol_line)
     cs = _drop_soft_curve_corners(R, G, cs, closed, w, e, sig, tol_line)
@@ -400,7 +493,10 @@ def fit_regular(pts, closed, w, snap_deg=1.0):
         P = _gauss(P, sig, False)
         tl = side(j, at_start=True)[1]
         tr = -side(j, at_start=False)[1]
-        segs += fit_cubic(P, tl, tr, tol_curve, allow_straight=False)
+        if straight_runs:
+            segs += _curve_with_lines(P, tl, tr, w, tol_curve, snap_deg)
+        else:
+            segs += fit_cubic(P, tl, tr, tol_curve, allow_straight=False)
     # ucuca eklemleri tam esitle
     for i in range(len(segs) - 1):
         segs[i + 1][0] = segs[i][3]

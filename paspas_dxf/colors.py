@@ -357,11 +357,13 @@ class CleanupReport:
     seam_pixels: int = 0
     crumb_components: int = 0         # kirinti_px altindaki bilesen
     crumb_pixels: int = 0
+    speck_components: int = 0         # alani kucuk_leke_sil_mm2 altindaki leke / delik (cevre renge katildi)
+    speck_pixels: int = 0
     thin_candidates: list = field(default_factory=list)   # tek renkle cevrili cekirdeksiz bilesen (olasi ince cizgi)
 
 
-def cleanup_artifacts(sep: Separation, cfg, max_iter=3) -> CleanupReport:
-    """Cekirdeksiz dikis kusurlarini ve kirintilari komsu renklere katar.
+def cleanup_artifacts(sep: Separation, cfg, max_iter=3, mm_per_px=None) -> CleanupReport:
+    """Cekirdeksiz dikis kusurlarini, kirintilari ve kucuk lekeleri komsu renklere katar.
 
     - Cekirdeksiz (hic tam renkli pikseli olmayan) ve cevresinde en az iki farkli
       renk bulunan bilesen: katman birlesimi sirasinda olusan dikis kusurudur
@@ -369,6 +371,9 @@ def cleanup_artifacts(sep: Separation, cfg, max_iter=3) -> CleanupReport:
     - Cevresi tek renk olan cekirdeksiz bilesen gercek bir ince cizgi olabilir;
       silinmez, ince cizgi kontrolune (K2) aday olarak raporlanir.
     - kirinti_px alanina kadar bilesenler (her durumda) komsuya katilir ve raporlanir.
+    - Kucuk leke (04.12.2026, kullanici istegi): alani kucuk_leke_sil_mm2'den (cikti olceginde) kucuk bilesen
+      tam renkli olsa da cevre renge katilir: 1 mm'lik kirmizi nokta parca olarak kesilmez, zemindeki 1 mm'lik
+      delik kapanir. Referanslarda elle tutulan en kucuk kontur 6,0 mm2 (7). mm_per_px verilmezse uygulanmaz.
     """
     rep = CleanupReport()
     lab = sep.label
@@ -377,6 +382,7 @@ def cleanup_artifacts(sep: Separation, cfg, max_iter=3) -> CleanupReport:
     # bir renk grubunda birden fazla ton olabilir: uzaklik grubun en yakin tonuna
     gtones = [np.array([hex2rgb(h) for h in (c.members or [rgb2hex(c.rgb)])], np.float32) for c in sep.colors]
     crumb = cfg["renk"]["kirinti_px"]
+    leke_mm2 = float(cfg["renk"].get("kucuk_leke_sil_mm2", 0.0)) if mm_per_px else 0.0
     k3 = np.ones((3, 3), np.uint8)
     for _ in range(max_iter):
         core = (sep.cov >= 0.999) & (lab == sep.other)
@@ -390,7 +396,8 @@ def cleanup_artifacts(sep: Separation, cfg, max_iter=3) -> CleanupReport:
             for i in range(1, nl):
                 x, y, w, h, a = st[i]
                 coreless = cc[i] == 0
-                if not coreless and a > crumb:
+                small = leke_mm2 > 0 and a * mm_per_px ** 2 < leke_mm2
+                if not coreless and a > crumb and not small:
                     continue
                 y0, y1 = max(0, y - 1), min(lab.shape[0], y + h + 1)
                 x0, x1 = max(0, x - 1), min(lab.shape[1], x + w + 1)
@@ -400,7 +407,7 @@ def cleanup_artifacts(sep: Separation, cfg, max_iter=3) -> CleanupReport:
                 ring_set = [int(v) for v in np.unique(ring_labels) if v != k]
                 if not ring_set:
                     continue
-                if a > crumb and len(ring_set) == 1:
+                if a > crumb and len(ring_set) == 1 and not small:
                     # olasi ince cizgi: korunur
                     rep.thin_candidates.append(dict(color=k, bbox=(int(x), int(y), int(w), int(h)), area_px=int(a),
                                                     surround=ring_set[0]))
@@ -424,6 +431,9 @@ def cleanup_artifacts(sep: Separation, cfg, max_iter=3) -> CleanupReport:
                 if a <= crumb:
                     rep.crumb_components += 1
                     rep.crumb_pixels += int(a)
+                elif small:
+                    rep.speck_components += 1
+                    rep.speck_pixels += int(a)
                 else:
                     rep.seam_components += 1
                     rep.seam_pixels += int(a)

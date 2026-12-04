@@ -105,8 +105,14 @@ python -m paspas_dxf --klasor TIFF_klasoru            # toplu
   - Düşük çözünürlüklü bir logodan büyütülmüş TIFF'lerde kenarlar dalgalı olur. Program her sınırda renk geçiş bandının genişliğini ölçer: keskin kaynakta ~1–2 px, büyütülmüş kaynakta 3 px ve üstü.
   - Bulanık sınırlarda neredeyse düz kenarlar dümdüz çizgiye, yuvarlanmış köşeler keskin köşeye, eğriler az düğümlü pürüzsüz eğriye çevrilir. Yatay/dikeye çok yakın kenarlar tam yatay/dikey yapılır.
   - Güvenlik: düzeltilmiş kenar ham sınırdan fazla uzaklaşırsa ya da bölgeler birbirini keserse (ör. dar bir yarık kapanırsa) o kenar eski yöntemle çizilir.
-  - Keskin kaynaklarda (referansların çoğu) hiçbir şey değişmez. Raporda "Kenar düzeltme" satırı ölçülen geçiş bandını ve düzeltilen sınır sayısını gösterir.
+  - Raporda "Kenar düzeltme" satırı ölçülen geçiş bandını ve düzeltilen sınır sayısını gösterir.
   - Kapatmak için ayar: `vektor: {kenar_duzeltme: kapali}`. Eşikler: `duzeltme_esik_px`, `duzeltme_goruntu_esik_px`, `duzeltme_alt_esik_px`, `duzeltme_eksen_derece`.
+- **Dalgalı çizgi düzeltmesi (keskin kaynak, 04.12.2026):**
+  - Kenar yumuşatmasız TIFF'te sınır piksel merdivenini izler; 72 DPI'da 0,35 mm'lik basamaklar kesimde dalga olarak görünür. Bu sınırlar da düzeltilir: merdiven 4 px'lik belirsizlik bandı sayılır (`vektor: {keskin_kenar_px: 4.0}`, 0: kapalı).
+  - Harf gövdesi gibi uzun düz bölümler eğri içinde de dümdüz çizgi olur; kaynaktaki 1 px'lik kayma basamak bırakmaz. Eğriler az düğümlü pürüzsüz eğriye çevrilir; eğri toleransı sınırın ölçülen pürüzüne göredir (temiz kenarda standart 0,6 px, daire yuvarlak kalır).
+  - Küçük şekiller (göz, nokta) boyutlarının 0,12 katından fazla yumuşatılmaz ve alanlarını %6'dan fazla değiştiremez. Ham sınırdan sapma en fazla 3 px; geçemeyen sınır daha az yumuşatmayla yeniden denenir, yine geçemezse eski yöntemle çizilir.
+  - Referanslarda dalga (1 mm'de bir örneklenen konturda büküm/m) insan çizimine yaklaştı: 11'de 106 → 32 (insan 12), 8'de 237 → 18 (insan 49), ACİL DÖNER'de 182 → 33.
+- **Küçük leke silme (04.12.2026):** alanı 5 mm²'den küçük leke ve delikler (ör. 1 mm'lik kırmızı nokta, zemindeki 1 mm'lik delik) kendiliğinden çevre renge katılır; parça olarak kesilmez. Referanslarda elle tutulan en küçük kontur 6,0 mm². Raporda "Temizlenen kırıntı / dikiş / küçük leke" satırı. Ayar: `renk: {kucuk_leke_sil_mm2: 5.0}` (0: kapalı).
 - **Zemin:** zemine değen parçaların yuvalarıyla, sıfır ofsetle, çift kontur olmadan çizilir (K4).
 - **Renk grupları:**
   - Kilitli katalogdan adlandırılır (`data/catalog.yaml`, K6/K11). Belirsiz renge ad uydurulmaz; onay istenir.
@@ -142,5 +148,6 @@ python -m paspas_dxf --klasor TIFF_klasoru            # toplu
 - Adım 1–6: ölçüm, ölçek, renk, vektör, ince çizgi, topoloji.
 - Adım 7: yerleşim. Adım 8: DXF yapısı. Adım 9: doğrulama kapıları ve rapor. Adım 10: uçtan uca regresyon.
 - Adım 11: toplu dönüştürme (sınıflar, hata yalıtımı, ad koruma, raporlar, tekli kipin korunması).
+- Adım 12: bulanık kaynakta kenar düzeltme. Adım 13: CIE Lab renk eşleşmesi. Adım 14: keskin kaynakta dalgalı çizgi düzeltmesi ve küçük leke silme.
 
 Ayrıntılı durum, kararlar ve sapmalar `PROGRESS.md` dosyasında.
