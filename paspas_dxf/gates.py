@@ -222,7 +222,10 @@ def gate_uncertain(model, thin_report, sep=None):
     return _g("Belirsizlikler", not notes, "belirsizlik yok", "; ".join(notes), engelleyici=False, warn=True)
 
 
-def gate_color_names(model):
+def gate_color_names(model, cfg=None):
+    """Katalogla eslesmeyen renk. Varsayilan (kullanici karari 04.12.2026): DXF yine uretilir, etikete renk kodu
+    yazilir, kapi UYARI verir. katalog_eslesme.belirsiz_renkte_uret: false ile eski davranis (onay, DXF yok)."""
+    uret = bool(((cfg or {}).get("katalog_eslesme") or {}).get("belirsiz_renkte_uret", True))
     missing = [g for g in model.groups if not g.name]
     zok = bool(model.zemin_name)
     ok = not missing and zok
@@ -232,8 +235,9 @@ def gate_color_names(model):
         r = getattr(m, "reason", None)
         return f" ({r})" if r else ""
     msg = ", ".join(rgb2hex(g.rgb) + why(g.match) for g in missing) + ("" if zok else " zemin" + why(model.zemin_match))
+    sonuc = "DXF uretildi, etikette renk kodu; malzemeyi kontrol edin" if uret else "onay gerekli"
     return _g("Renk adi", ok, "tum gruplar katalogdan adlandirildi (K6/K11)",
-              f"katalogla eslesmeyen (Belirsiz) renk: {msg.strip(', ')}; onay gerekli")
+              f"katalogla eslesmeyen (Belirsiz) renk: {msg.strip(', ')}; {sonuc}", engelleyici=not uret, warn=uret)
 
 
 def run_gates(model, sheet, dxf_path, sc, info, thin_report, sep, cfg):
@@ -249,7 +253,7 @@ def run_gates(model, sheet, dxf_path, sc, info, thin_report, sep, cfg):
         gate_file(dxf_path, cfg),
         gate_group_count(model, sep),
         gate_uncertain(model, thin_report, sep),
-        gate_color_names(model),
+        gate_color_names(model, cfg),
     ]
 
 

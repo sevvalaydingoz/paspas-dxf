@@ -44,8 +44,8 @@ def test_batch_counts_and_isolation(ozet):
     assert ozet["toplam"] == 7 and ozet["islenen"] == 7 and not ozet["durduruldu"]
     d = {Path(s["dosya"]).name: s["durum"] for s in ozet["dosyalar"]}
     assert d == {"10.tif": ONAY, "7.tif": BASARILI, "bozuk.tif": HATALI, "BUYUK_HARF_UZANTI.TIF": BASARILI,
-                 "dpi_yok.tif": HATALI, "ornek_logo.tif": BASARILI, "ornek_onay_gerekli.tif": ONAY}
-    assert (ozet["basarili"], ozet["hatali"], ozet["onay_bekliyor"]) == (3, 2, 2)
+                 "dpi_yok.tif": HATALI, "ornek_logo.tif": BASARILI, "ornek_onay_gerekli.tif": BASARILI}
+    assert (ozet["basarili"], ozet["hatali"], ozet["onay_bekliyor"]) == (4, 2, 1)   # katalog disi renkte DXF (04.12.2026)
     # dosya bazinda ilerleme: her dosya icin basla + bitti, sirayla
     assert [o[0] for o in ozet["_olaylar"]] == ["basla", "bitti"] * 7
     assert [o[1] for o in ozet["_olaylar"]] == [i for i in range(7) for _ in (0, 1)]
@@ -63,11 +63,12 @@ def test_outputs_names_and_reports(ozet):
             assert s["dxf"] is None and not (out / f"{stem}.dxf").exists()
     assert (out / "toplu_rapor.html").exists() and (out / "toplu_rapor.json").exists()
     j = json.loads((out / "toplu_rapor.json").read_text(encoding="utf-8"))
-    assert j["toplam"] == 7 and j["basarili"] == 3
+    assert j["toplam"] == 7 and j["basarili"] == 4
     hata = json.loads((out / "raporlar" / "dpi_yok.rapor.json").read_text(encoding="utf-8"))
     assert hata["durum"] == "HATA" and "DPI" in hata["hata"]
-    onay = {Path(s["dosya"]).name: s["aciklama"] for s in ozet["dosyalar"] if s["durum"] == ONAY}
-    assert "Renk adi" in onay["ornek_onay_gerekli.tif"] and "K9" in onay["10.tif"]
+    ack = {Path(s["dosya"]).name: s["aciklama"] for s in ozet["dosyalar"]}
+    assert "Renk adi" in ack["ornek_onay_gerekli.tif"] and "renk kodu" in ack["ornek_onay_gerekli.tif"]
+    assert "K9" in ack["10.tif"]
 
 
 def test_subfolders_mirrored(klasor, tmp_path):
@@ -83,8 +84,12 @@ def run(*a):
 def test_single_cli_kept_and_exit_codes(klasor, tmp_path):
     assert run(klasor / "ornek_logo.tif", tmp_path / "a.dxf", "--sessiz").returncode == 0
     assert (tmp_path / "a.dxf").exists() and (tmp_path / "a.rapor.html").exists()
-    assert run(klasor / "ornek_onay_gerekli.tif", tmp_path / "b.dxf", "--sessiz").returncode == 3
-    assert not (tmp_path / "b.dxf").exists() and (tmp_path / "b.rapor.json").exists()
+    assert run(klasor / "ornek_onay_gerekli.tif", tmp_path / "b.dxf", "--sessiz").returncode == 0   # katalog disi renk: DXF
+    assert (tmp_path / "b.dxf").exists() and (tmp_path / "b.rapor.json").exists()
+    ayar = tmp_path / "eski.yaml"                                 # eski davranis: onay, DXF yok
+    ayar.write_text("katalog_eslesme: {belirsiz_renkte_uret: false}\n", encoding="utf-8")
+    assert run(klasor / "ornek_onay_gerekli.tif", tmp_path / "e.dxf", "--sessiz", "--ayar", ayar).returncode == 3
+    assert not (tmp_path / "e.dxf").exists() and (tmp_path / "e.rapor.json").exists()
     assert run(klasor / "dpi_yok.tif", tmp_path / "c.dxf", "--sessiz").returncode == 2
     r = run(klasor / "bozuk.tif", tmp_path / "d.dxf", "--sessiz")
     j = json.loads((tmp_path / "d.rapor.json").read_text(encoding="utf-8"))
@@ -94,5 +99,5 @@ def test_single_cli_kept_and_exit_codes(klasor, tmp_path):
 def test_batch_cli(klasor, tmp_path):
     r = run("--klasor", klasor, "--cikis", tmp_path / "o")
     assert r.returncode == 5                                    # hatali/onay bekleyen var
-    assert "Toplam: 7  Başarılı: 3  Hatalı: 2  Onay bekleyen: 2" in r.stdout
+    assert "Toplam: 7  Başarılı: 4  Hatalı: 2  Onay bekleyen: 1" in r.stdout
     assert run("--klasor", tmp_path / "yok").returncode == 2

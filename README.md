@@ -37,8 +37,8 @@ Uygulamanın kendisi referans dosyalarına ihtiyaç duymaz. Renk kataloğu, kura
 
 | Sınıf | Anlamı | DXF |
 |---|---|---|
-| Başarılı | Bütün engelleyici doğrulama kapılarından geçti. Uyarılar raporda yazar. | Var |
-| Onay bekliyor | Katalogda olmayan (Belirsiz) renk, orta çizgi onayı (K2/K10) ya da `pending_decisions.yaml`'da karar bekleyen parça (K9, ör. 10 numaradaki DES). | Bekleyen parça varsa DXF üretilir, o parçalar hariç tutulur. Renk/çizgi onayı gerekiyorsa DXF yok. |
+| Başarılı | Bütün engelleyici doğrulama kapılarından geçti. Uyarılar raporda yazar. Katalogda olmayan (Belirsiz) renk de buradadır: etikette renk kodu (ör. `#000688`) yazar, açıklamada "Renk adi" uyarısı çıkar. | Var |
+| Onay bekliyor | Orta çizgi onayı (K2/K10) ya da `pending_decisions.yaml`'da karar bekleyen parça (K9, ör. 10 numaradaki DES). | Bekleyen parça varsa DXF üretilir, o parçalar hariç tutulur. Çizgi onayı gerekiyorsa DXF yok. |
 | Hatalı | DPI eksik/yanlış, fiziksel ölçü tam mm değil, tasarım kenara değiyor, bozuk dosya vb. Hata kalite raporunda yazar. | Yok |
 
 ### Tekli dönüştürme (*Tekli dönüştürme* sekmesi)
@@ -68,7 +68,7 @@ PaspasDXF.exe --klasor C:\TIFFler [--cikis C:\DXF] [--alt-klasorler] [--ayar a.y
 **Yol A — GitHub Actions (önerilen, gerçek temiz Windows):** `main` dalına her gönderimde otomatik çalışır; testler geçerse exe zip'i **Releases**'e de konur.
 - `.github/workflows/windows-exe.yml` her çalıştığında sıfırdan kurulan bir `windows-latest` makinesinde `PaspasDXF.exe`'yi derler.
 - Ardından ikinci bir temiz makinede, Python'u PATH'ten çıkarıp `paketleme/temiz_windows_testi.ps1` ile şunları test eder:
-  - toplu dönüştürme (örnek klasör: 2 başarılı, 2 hatalı, 1 onay bekleyen);
+  - toplu dönüştürme (örnek klasör: 3 başarılı — biri katalog dışı renkli —, 2 hatalı);
   - tekli dönüştürme;
   - pencereli arayüz öz-testi;
   - `refdata/` varsa 9 referans (beklenen: 8 başarılı, 10 numara onay bekliyor).
@@ -115,13 +115,14 @@ python -m paspas_dxf --klasor TIFF_klasoru            # toplu
 - **Küçük leke silme (04.12.2026):** alanı 5 mm²'den küçük leke ve delikler (ör. 1 mm'lik kırmızı nokta, zemindeki 1 mm'lik delik) kendiliğinden çevre renge katılır; parça olarak kesilmez. Referanslarda elle tutulan en küçük kontur 6,0 mm². Raporda "Temizlenen kırıntı / dikiş / küçük leke" satırı. Ayar: `renk: {kucuk_leke_sil_mm2: 5.0}` (0: kapalı).
 - **Zemin:** zemine değen parçaların yuvalarıyla, sıfır ofsetle, çift kontur olmadan çizilir (K4).
 - **Renk grupları:**
-  - Kilitli katalogdan adlandırılır (`data/catalog.yaml`, K6/K11). Belirsiz renge ad uydurulmaz; onay istenir.
+  - Kilitli katalogdan adlandırılır (`data/catalog.yaml`, K6/K11). Belirsiz renge ad uydurulmaz.
+  - Katalog dışı renk (04.12.2026 kararı): DXF yine üretilir; o grubun etiketine katalog adı yerine renk kodu yazılır (ör. `#000688`, zeminde `zemin #...`). Raporda "Renk adi" uyarısı nedeni ve en yakın katalog rengini gösterir; malzemeyi kesimden önce kontrol edin. Eski davranış (onay bekliyor, DXF yok) için ayar: `katalog_eslesme: {belirsiz_renkte_uret: false}`.
   - Renk eşleşmesi (CIE Lab / CIEDE2000, 27.11.2026):
     - Baskın renkler tam RGB sayımıyla değil Lab yoğunluğuyla bulunur; gürültülü ya da JPEG'li kaynakta renk kaybolmaz.
     - Aynı katalog rengine giren tonlar (ör. `#FF0000` ve `#DE0000`) tek renk grubu olur; raporda "tek grup" notu çıkar. Farklı katalog renkleri asla birleşmez.
     - Tolerans renk başınadır: `catalog.yaml` içindeki `eslesme_toleransi` bloğu (yoksa otomatik: 0,8 × en yakın başka renge uzaklık, 10–12 dE arası).
     - Yakın renkler arasındaki kararsız bölge ayrıca hesaplanır: ikinci aday en az 5 dE uzak ve d1 ≤ 0,7 × d2 olmalı. Örneğin orta mavi koyu maviye doğru en fazla 2,6 dE, kırmızı turuncuya doğru en fazla 3,6 dE kabul edilir.
-    - Kararsız ton (iki renk arasında ya da hiçbir rengin toleransında değil) zorla atanmaz: adsız grup olur, neden raporda yazar, onay ister.
+    - Kararsız ton (iki renk arasında ya da hiçbir rengin toleransında değil) zorla atanmaz: ayrı grup olur, etikette renk kodu yazar, neden raporda uyarı olarak çıkar.
     - Palete girmeyecek kadar küçük ama dolu, başka renkteki alanlar komşu renge katılır ve "belirsiz renk bölgesi" olarak raporlanır.
     - Ayarlar: `katalog_eslesme` (`kesin_dE`, `yuksek_dE`, `tolerans_ust_dE`, `tolerans_kat`, `ikinci_aday_fark_min`, `goreli_oran_max`) ve `renk: {belirsiz_bolge_min_px}`.
   - Yerleşim sıralıdır (K13–K19): harfler okuma sırasında; noktalar harfiyle; halka içi ve süsler tasarımdaki düzende. Önce alan, sonra kareye yakınlık. Yalnız öteleme; boşluk ≥ 1 mm. Eski serbest NFP nesting için ayar: `nesting: {mod: serbest}`.

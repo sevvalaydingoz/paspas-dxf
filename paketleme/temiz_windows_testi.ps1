@@ -15,12 +15,12 @@ function Calistir($argumanlar) {
   return $p.ExitCode
 }
 $hatalar = @()
-# 1) Toplu donusturme (komut satiri kipi): 3 basarili, 2 hatali, 1 onay bekliyor (ornekler)
+# 1) Toplu donusturme (komut satiri kipi): 3 basarili (biri katalog disi renkli), 2 hatali (ornekler)
 $out1 = Join-Path $tmp "toplu"
 $rc = Calistir @("--klasor", "`"$Ornekler`"", "--cikis", "`"$out1`"")
 $oz = Get-Content (Join-Path $out1 "toplu_rapor.json") -Raw -Encoding UTF8 | ConvertFrom-Json
 Write-Host "Toplu: cikis=$rc toplam=$($oz.toplam) basarili=$($oz.basarili) hatali=$($oz.hatali) onay=$($oz.onay_bekliyor)"
-if ($rc -ne 5 -or $oz.toplam -ne 5 -or $oz.basarili -ne 2 -or $oz.hatali -ne 2 -or $oz.onay_bekliyor -ne 1) { $hatalar += "toplu sayilar" }
+if ($rc -ne 5 -or $oz.toplam -ne 5 -or $oz.basarili -ne 3 -or $oz.hatali -ne 2 -or $oz.onay_bekliyor -ne 0) { $hatalar += "toplu sayilar" }
 foreach ($ad in @("ornek_logo.dxf", "BUYUK_HARF_UZANTI.dxf")) { if (-not (Test-Path (Join-Path $out1 $ad))) { $hatalar += "eksik $ad" } }
 if (-not (Test-Path (Join-Path $out1 "raporlar\dpi_yok.rapor.html"))) { $hatalar += "hata raporu yok" }
 # 2) Tekli donusturme korunuyor
@@ -33,7 +33,7 @@ $res = Join-Path $tmp "gui.json"
 $rc = Calistir @("--gui-test", "`"$Ornekler`"", "`"$(Join-Path $tmp 'gui')`"", "`"$res`"")
 $g = Get-Content $res -Raw -Encoding UTF8 | ConvertFrom-Json
 Write-Host "Arayuz: cikis=$rc ozet='$($g.ozet)' tekli=$($g.tekli_durum) ($($g.tekli_dosya)) dxf=$($g.tekli_dxf_var)"
-if ($rc -ne 0 -or $g.ozet -notmatch "Toplam: 5" -or $g.listeler.basarili.Count -ne 2 -or $g.listeler.hatali.Count -ne 2 -or $g.listeler.onay_bekliyor.Count -ne 1) { $hatalar += "arayuz toplu" }
+if ($rc -ne 0 -or $g.ozet -notmatch "Toplam: 5" -or $g.listeler.basarili.Count -ne 3 -or $g.listeler.hatali.Count -ne 2 -or $g.listeler.onay_bekliyor.Count -ne 0) { $hatalar += "arayuz toplu" }
 if ($g.tekli_durum -ne "basarili" -or -not $g.tekli_dxf_var) { $hatalar += "arayuz tekli" }
 # 4) Istege bagli: referans TIFF'ler (9 dosya: 8 basarili + 10.tif onay bekliyor)
 if ($Referanslar -and (Test-Path $Referanslar)) {

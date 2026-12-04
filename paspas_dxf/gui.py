@@ -296,7 +296,7 @@ class App(tk.Tk):
                "dosya diğerlerini durdurmaz.\n"
                "• Çıktı: <çıktı klasörü>\\<dosya adı>.dxf, kalite raporları <çıktı klasörü>\\raporlar\\, toplu rapor "
                "<çıktı klasörü>\\toplu_rapor.html.\n"
-               "• Sınıflar: Başarılı (DXF üretildi) · Onay bekliyor (karar gereken renk/çizgi ya da bekleyen parça) · "
+               "• Sınıflar: Başarılı (DXF üretildi) · Onay bekliyor (karar gereken çizgi ya da bekleyen parça; katalog dışı renkte DXF üretilir, etikette renk kodu) · "
                "Hatalı (girdi/tasarım hatası).\n\n"
                "Onaylı kurallar: K1–K19 (orantılı ölçek, döndürme yok, zemin sıfır ofset, kilitli renk kataloğu, "
                "okuma sırasını koruyan yerleşim, parçalar arası ≥ 1 mm).\n"

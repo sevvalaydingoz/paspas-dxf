@@ -133,7 +133,11 @@ def test_gate_group_count_uncertain_names_faulty():
     m1 = copy.copy(m)
     m1.groups = [copy.copy(x) for x in m.groups]
     m1.groups[0].name = None                                         # Belirsiz renk (K6)
-    assert G.gate_color_names(m1).durum == G.KALDI
+    g = G.gate_color_names(m1, CFG)                                  # varsayilan: DXF uretilir, uyari (04.12.2026)
+    assert g.durum == G.UYARI and not g.engelleyici and "renk kodu" in g.ayrinti
+    eski = {**CFG, "katalog_eslesme": {**CFG["katalog_eslesme"], "belirsiz_renkte_uret": False}}
+    g = G.gate_color_names(m1, eski)
+    assert g.durum == G.KALDI and g.engelleyici
     c10 = ctx(10)
     u = G.gate_uncertain(c10["model"], c10["thin"])
     assert u.durum == G.UYARI and "K9" in u.ayrinti and not u.engelleyici

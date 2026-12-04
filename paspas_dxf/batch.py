@@ -21,7 +21,7 @@ from pathlib import Path
 DESTEKLENEN = (".tif", ".tiff")
 BASARILI, HATALI, ONAY = "basarili", "hatali", "onay_bekliyor"
 DURUM_ADI = {BASARILI: "Başarılı", HATALI: "Hatalı", ONAY: "Onay bekliyor"}
-# karar/onay gerektiren kapilar (K2/K10 orta cizgi onayi, K6 katalogda olmayan renk)
+# karar/onay gerektiren kapilar (K2/K10 orta cizgi onayi; K6 katalogda olmayan renk yalniz belirsiz_renkte_uret: false iken)
 ONAY_KAPILARI = {"Detay kaybi", "Renk adi"}
 VARSAYILAN_ZAMAN_ASIMI = 30 * 60
 
@@ -82,7 +82,9 @@ def siniflandir(rapor):
         if bekleyen:
             konular = sorted({b.get("konu", "") for b in bekleyen})
             return ONAY, f"DXF üretildi; {len(bekleyen)} parça karar bekliyor ve üretilmedi: {'; '.join(konular)}"
-        return BASARILI, "DXF üretildi" + (f" (uyarı: {', '.join(uyari)})" if uyari else "")
+        renk = [g for g in kapilar if g.get("ad") == "Renk adi" and g.get("durum") == "UYARI"]
+        return BASARILI, ("DXF üretildi" + (f" (uyarı: {', '.join(uyari)})" if uyari else "")
+                          + (f"; {renk[0]['ayrinti']}" if renk else ""))
     if kalan and all(g["ad"] in ONAY_KAPILARI for g in kalan):
         return ONAY, "Onay gerekli, DXF üretilmedi: " + " | ".join(f"{g['ad']}: {g['ayrinti']}" for g in kalan)
     if kalan:

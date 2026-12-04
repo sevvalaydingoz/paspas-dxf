@@ -25,6 +25,8 @@ katalog_eslesme:              # R11 (CIE Lab / CIEDE2000). Renk basina tolerans:
   tolerans_kat: 0.8           # otomatik tolerans = 0,8 x en yakin baska katalog rengine uzaklik (alt/ust sinir icinde)
   ikinci_aday_fark_min: 5.0   # komsu ayrimi: ikinci en yakin renk en az bu kadar uzak olmali
   goreli_oran_max: 0.7        # komsu ayrimi: d1 <= 0,7 x d2 (iki renk arasindaki kararsiz bolge, renk ciftine gore olceklenir)
+  belirsiz_renkte_uret: true  # katalog disi / kararsiz renkte de DXF uretilir; etikette renk kodu (#rrggbb), raporda uyari.
+                              # false: eski davranis (onay bekliyor, DXF yok). Kullanici karari 04.12.2026
 
 vektor:
   bezier_hata_px: 0.6         # nokta basina en fazla ~0,2 mm; olculen ortalama sapma ~0,1 mm (R06 hedefi <= 0,2 mm)

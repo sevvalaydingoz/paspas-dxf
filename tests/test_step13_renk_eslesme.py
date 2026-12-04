@@ -2,7 +2,7 @@
 
 - Baskin renkler tam RGB sayimi yerine Lab yogunlugundan bulunur (gurultulu kaynakta renk kaybolmaz).
 - Ayni katalog rengine giren tonlar tek renk grubu olur; farkli katalog renkleri asla birlesmez.
-- Iki katalog rengi arasinda kararsiz ton zorla atanmaz (adsiz grup, gerekcesiyle onay ister).
+- Iki katalog rengi arasinda kararsiz ton zorla atanmaz (adsiz grup, gerekcesiyle uyari; etikette renk kodu).
 - Renk basina tolerans katalogdaki 'eslesme_toleransi' blogundan (yoksa otomatik); katalog dosyasi degismez.
 """
 import copy

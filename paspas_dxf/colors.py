@@ -562,10 +562,9 @@ class CatalogIndex:
         reason = None
         if st == 2:
             reason = (f"{self.names[c1]} (dE {d1:.1f}) ile {self.names[c2]} (dE {d2:.1f}) arasinda kararsiz; "
-                      f"zorla atanmadi, onay gerekli")
+                      f"zorla atanmadi")
         elif st == 3:
-            reason = (f"katalogda karsiligi yok: en yakin {self.names[c1]} dE {d1:.1f} > tolerans {self.tol[c1]:.1f}; "
-                      f"onay gerekli")
+            reason = f"katalogda karsiligi yok: en yakin {self.names[c1]} dE {d1:.1f} > tolerans {self.tol[c1]:.1f}"
         ok = st <= 1
         return CatalogMatch(tuple(int(v) for v in rgb), self.names[c1] if ok else None, self.tone_hex[t1],
                             self.tone_src[t1], d1, self.names[c2] if len(self.names) > 1 else None,
