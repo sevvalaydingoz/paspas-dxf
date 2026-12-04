@@ -52,6 +52,10 @@ def tiff_bul(klasor, alt_klasorler=False):
 
 def _cikis_yollari(tif, giris_klasoru, cikis_klasoru):
     rel = Path(tif).relative_to(giris_klasoru) if giris_klasoru else Path(Path(tif).name)
+    if Path(tif).is_dir():                             # siparis klasoru: klasor adiyla tek DXF
+        rel = Path(Path(tif).name if rel == Path(".") else rel)
+        rap = Path(cikis_klasoru) / "raporlar" / rel
+        return Path(cikis_klasoru) / (str(rel) + ".dxf"), Path(str(rap) + ".rapor.html"), Path(str(rap) + ".rapor.json")
     dxf = Path(cikis_klasoru) / rel.with_suffix(".dxf")
     rap = Path(cikis_klasoru) / "raporlar" / rel.parent / rel.stem
     return dxf, Path(str(rap) + ".rapor.html"), Path(str(rap) + ".rapor.json")
@@ -62,7 +66,8 @@ def _komut(tif, dxf, rhtml, rjson, ayar=None, referans=None):
         base = [sys.executable]
     else:
         base = [sys.executable, "-m", "paspas_dxf"]
-    cmd = base + [str(tif), str(dxf), "--rapor", str(rhtml), "--json", str(rjson), "--sessiz"]
+    cmd = base + (["--siparis"] if Path(tif).is_dir() else []) + [str(tif), str(dxf), "--rapor", str(rhtml),
+                                                                    "--json", str(rjson), "--sessiz"]
     if ayar:
         cmd += ["--ayar", str(ayar)]
     if referans:
@@ -151,8 +156,9 @@ def tek_dosya_isle(tif, dxf, rhtml, rjson, ayar=None, referans=None, zaman_asimi
 
 
 def toplu_donustur(giris_klasoru, cikis_klasoru=None, ayar=None, alt_klasorler=False, ilerleme=None,
-                   durdur=None, surec_al=None, zaman_asimi=VARSAYILAN_ZAMAN_ASIMI):
+                   durdur=None, surec_al=None, zaman_asimi=VARSAYILAN_ZAMAN_ASIMI, birlestir=False):
     """Klasordeki tum TIFF'leri sirayla, birbirinden bagimsiz donusturur.
+    birlestir: TIFF iceren her klasor (alt klasorler dahil) bir siparistir ve tek DXF olur (siparis.py).
     ilerleme(olay, i, n, veri): olay "basla" (veri=dosya yolu) | "bitti" (veri=DosyaSonucu).
     durdur(): True donerse yeni dosyaya gecilmez. Doner: ozet sozlugu (toplu_rapor.json icerigi)."""
     giris = Path(giris_klasoru)
@@ -161,6 +167,9 @@ def toplu_donustur(giris_klasoru, cikis_klasoru=None, ayar=None, alt_klasorler=F
     cikis.mkdir(parents=True, exist_ok=True)
     if alt_klasorler:                                  # cikti klasoru giris icindeyse kendi ciktilarini taramasin
         dosyalar = [p for p in dosyalar if cikis.resolve() not in p.resolve().parents]
+    if birlestir:
+        from .siparis import siparis_klasorleri
+        dosyalar = siparis_klasorleri(giris, cikis)
     t0 = time.time()
     sonuclar = []
     for i, tif in enumerate(dosyalar):
@@ -170,7 +179,7 @@ def toplu_donustur(giris_klasoru, cikis_klasoru=None, ayar=None, alt_klasorler=F
             ilerleme("basla", i, len(dosyalar), str(tif))
         dxf, rh, rj = _cikis_yollari(tif, giris, cikis)
         s = tek_dosya_isle(tif, dxf, rh, rj, ayar=ayar, zaman_asimi=zaman_asimi, surec_al=surec_al)
-        s.goreli = str(tif.relative_to(giris))
+        s.goreli = str(tif.relative_to(giris)) if tif != giris else giris.name
         sonuclar.append(s)
         if ilerleme:
             ilerleme("bitti", i, len(dosyalar), s)

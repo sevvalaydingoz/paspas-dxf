@@ -27,6 +27,7 @@ class Sheet:
     label_boxes: list = field(default_factory=list)   # (ad, (x0,y0,x1,y1))
     label_texts: list = field(default_factory=list)
     order: list = field(default_factory=list)         # grup adlari soldan saga
+    borders: list = field(default_factory=list)       # (x0,y0,x1,y1) siparis (birlesik) sayfasinda; bossa tek sinir
 
 
 def label_text(name, rgb_hex, cfg, zemin=False):

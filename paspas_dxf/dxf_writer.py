@@ -27,8 +27,9 @@ def write_dxf(sheet, path, cfg):
     doc.layers.add(lay, color=d["katman_rengi"], linetype="Continuous")
     msp = doc.modelspace()
     bw, bh = sheet.border
-    msp.add_lwpolyline([(0, 0), (bw, 0), (bw, bh), (0, bh), (0, 0)], close=True,   # referans: 5 nokta + kapali bayragi
-                       dxfattribs=dict(layer=lay, color=256, lineweight=d["cizgi_kalinligi_sinir"]))
+    for x0, y0, x1, y1 in (getattr(sheet, "borders", None) or [(0, 0, bw, bh)]):   # birlesik sayfada her kopya
+        msp.add_lwpolyline([(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)], close=True,   # referans: 5 nokta + kapali bayragi
+                           dxfattribs=dict(layer=lay, color=256, lineweight=d["cizgi_kalinligi_sinir"]))
     for it in sheet.items:
         cps, knots = spline_data(it.segs)
         lw = -1 if it.role == "etiket" else d["cizgi_kalinligi_geometri"]

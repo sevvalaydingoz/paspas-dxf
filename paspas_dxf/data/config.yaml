@@ -81,6 +81,10 @@ yerlesim:                     # R21-R24
   grup_araligi_mm: 611        # varsayilan (K8): 23 araligin medyani
   siralama: alan_azalan       # varsayilan (K8): 7/9 dosya
 
+siparis:                      # klasor birlestirme (--birlestir; kullanici istegi 04.12.2026, insan ornekleri)
+  kopya_araligi_mm: 20        # ayni renk grubunda tasarim kopyasi bloklari arasi
+  tasarim_araligi_mm: 520     # ayni zemin rengindeki farkli tasarimlar arasi (Acil Doner ornegi: 520 mm)
+
 dxf:                          # R26, R30-R36
   surum: AC1018
   kod_sayfasi: ANSI_1254

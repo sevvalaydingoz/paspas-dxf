@@ -157,7 +157,7 @@ def gate_closed(sheet):
     return _g("Kapalilik", bad == 0, f"{len(sheet.items)} halka kapali ve surekli", f"{bad} acik/kopuk halka")
 
 
-def gate_file(dxf_path, cfg):
+def gate_file(dxf_path, cfg, n_sinir=1):
     d = cfg["dxf"]
     doc = ezdxf.readfile(str(dxf_path))
     errs = []
@@ -182,8 +182,8 @@ def gate_file(dxf_path, cfg):
         errs.append(f"blok sayisi {len(doc.blocks)}")
     if len(doc.objects.query("GROUP")):
         errs.append("GROUP nesnesi")
-    if sum(1 for e in ents if e.dxftype() == "LWPOLYLINE") != 1:
-        errs.append("sinir LWPOLYLINE sayisi 1 degil")
+    if sum(1 for e in ents if e.dxftype() == "LWPOLYLINE") != n_sinir:
+        errs.append(f"sinir LWPOLYLINE sayisi {n_sinir} degil")
     return _g("Dosya yapisi", not errs, f"{d['surum']}, {d['kod_sayfasi']}, mm, tek katman, {len(ents)} nesne",
               "; ".join(errs))
 

@@ -15,6 +15,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from . import __version__
 from .batch import BASARILI, DURUM_ADI, HATALI, ONAY, _cikis_yollari, tek_dosya_isle, tiff_bul, toplu_donustur
+from .siparis import siparis_klasorleri
 
 RENK = {BASARILI: "#176f2c", HATALI: "#b42318", ONAY: "#9a6700", "isleniyor": "#1d4ed8", "bekliyor": "#666666"}
 
@@ -68,6 +69,7 @@ class App(tk.Tk):
         f.columnconfigure(1, weight=1)
         self.v_giris, self.v_cikis, self.v_ayar = tk.StringVar(), tk.StringVar(), tk.StringVar()
         self.v_alt = tk.BooleanVar(value=False)
+        self.v_birlestir = tk.BooleanVar(value=False)
         ttk.Label(f, text="TIFF klasörü:").grid(row=0, column=0, sticky="w", pady=3)
         ttk.Entry(f, textvariable=self.v_giris).grid(row=0, column=1, sticky="ew", padx=6)
         ttk.Button(f, text="Klasör seç…", command=self._giris_sec).grid(row=0, column=2)
@@ -80,6 +82,8 @@ class App(tk.Tk):
         r = ttk.Frame(f)
         r.grid(row=3, column=0, columnspan=3, sticky="ew", pady=(6, 4))
         ttk.Checkbutton(r, text="Alt klasörleri de tara", variable=self.v_alt, command=self._say).pack(side="left")
+        ttk.Checkbutton(r, text="Klasörleri birleştir (her klasör tek DXF, adet dosya adından)", variable=self.v_birlestir,
+                        command=self._say).pack(side="left", padx=(12, 0))
         self.l_bulunan = ttk.Label(r, text="")
         self.l_bulunan.pack(side="left", padx=16)
         self.b_durdur = ttk.Button(r, text="Durdur", command=self._durdur, state="disabled")
@@ -152,10 +156,15 @@ class App(tk.Tk):
         if p:
             var.set(os.path.normpath(p))
 
+    def _birimler(self, giris):
+        if self.v_birlestir.get():
+            return siparis_klasorleri(giris, self.v_cikis.get().strip() or os.path.join(giris, "DXF_cikti"))
+        return tiff_bul(giris, self.v_alt.get())
+
     def _say(self):
         try:
-            n = len(tiff_bul(self.v_giris.get(), self.v_alt.get()))
-            self.l_bulunan.configure(text=f"{n} TIFF dosyası bulundu")
+            n = len(self._birimler(self.v_giris.get()))
+            self.l_bulunan.configure(text=f"{n} {'sipariş klasörü' if self.v_birlestir.get() else 'TIFF dosyası'} bulundu")
         except Exception:
             self.l_bulunan.configure(text="")
 
@@ -172,13 +181,14 @@ class App(tk.Tk):
         if ayar and not os.path.isfile(ayar):
             self._uyari("Ayar dosyası yok", ayar)
             return
-        dosyalar = tiff_bul(giris, self.v_alt.get())
+        dosyalar = self._birimler(giris)
         if not dosyalar:
             self._uyari("TIFF bulunamadı", "Seçilen klasörde .tif / .tiff dosyası yok.")
             return
         self.tv.delete(*self.tv.get_children())
         for p in dosyalar:
-            self.tv.insert("", "end", iid=str(p), text=str(p.relative_to(giris)), values=("Bekliyor", "", ""),
+            self.tv.insert("", "end", iid=str(p), text=str(p.relative_to(giris)) if p != Path(giris) else p.name,
+                           values=("Bekliyor", "", ""),
                            tags=("bekliyor",))
         for d, lb in self.listeler.items():
             lb.delete(0, "end")
@@ -186,17 +196,18 @@ class App(tk.Tk):
             self.l_liste[d].configure(text=f"{DURUM_ADI[d]} (0)")
         self.pb.configure(maximum=len(dosyalar), value=0)
         self.l_ozet.configure(text="")
-        self.l_bulunan.configure(text=f"{len(dosyalar)} TIFF dosyası bulundu")
+        self.l_bulunan.configure(text=f"{len(dosyalar)} {'sipariş klasörü' if self.v_birlestir.get() else 'TIFF dosyası'} bulundu")
         self.calisiyor, self.durdur_istegi = True, False
         self.b_basla.configure(state="disabled")
         self.b_durdur.configure(state="normal")
         self.b_rapor.configure(state="disabled")
         self.b_klasor.configure(state="disabled")
-        threading.Thread(target=self._toplu_is, args=(giris, cikis, ayar, self.v_alt.get()), daemon=True).start()
+        threading.Thread(target=self._toplu_is, args=(giris, cikis, ayar, self.v_alt.get(), self.v_birlestir.get()),
+                         daemon=True).start()
 
-    def _toplu_is(self, giris, cikis, ayar, alt):
+    def _toplu_is(self, giris, cikis, ayar, alt, birlestir=False):
         try:
-            oz = toplu_donustur(giris, cikis, ayar, alt,
+            oz = toplu_donustur(giris, cikis, ayar, alt, birlestir=birlestir,
                                 ilerleme=lambda *a: self.q.put(("ilerleme",) + a),
                                 durdur=lambda: self.durdur_istegi,
                                 surec_al=lambda p: setattr(self, "aktif_surec", p))

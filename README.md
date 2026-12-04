@@ -41,6 +41,21 @@ Uygulamanın kendisi referans dosyalarına ihtiyaç duymaz. Renk kataloğu, kura
 | Onay bekliyor | Orta çizgi onayı (K2/K10) ya da `pending_decisions.yaml`'da karar bekleyen parça (K9, ör. 10 numaradaki DES). | Bekleyen parça varsa DXF üretilir, o parçalar hariç tutulur. Çizgi onayı gerekiyorsa DXF yok. |
 | Hatalı | DPI eksik/yanlış, fiziksel ölçü tam mm değil, tasarım kenara değiyor, bozuk dosya vb. Hata kalite raporunda yazar. | Yok |
 
+### Klasörleri birleştirme: sipariş başına tek DXF (04.12.2026)
+*Toplu dönüştürme* sekmesinde **Klasörleri birleştir** işaretlenirse TIFF içeren her klasör (seçilen klasör ve alt klasörleri) bir sipariştir ve **tek DXF** olur. DXF'in adı klasörün adıdır.
+- **Adet dosya adından okunur:** `mark_euro_2adet_160x240cm_zemin_siyah.tif` → 2, `zafer_air_3ad_...` → 3, `logo 2 adet.tif` → 2. Adet yazmıyorsa 1.
+- Her TIFF tek dosya dönüşümündeki bütün kurallar ve kapılarla ayrı ayrı dönüştürülür; her birinin kalite raporu `raporlar\<klasör>\` altındadır. Biri bile DXF üretemezse (hatalı ya da onay bekliyor) o klasörün DXF'i üretilmez.
+- Düzen, elle yapılmış örneklerdeki gibidir:
+  - **Zemin:** Bir tasarımın kopyaları alt alta, ortak kenarla bitişik çizilir. Aynı zemin rengindeki farklı tasarımlar yan yana, tek "zemin ..." etiketiyle (aralık `siparis.tasarim_araligi_mm`, 520). Zemin rengi farklıysa ayrı blok ve ayrı etiket; bloklar alt alta.
+  - **Renk grupları:** Bütün tasarım ve kopyalardaki aynı renk tek grup, tek etiket. Her kopya kendi yerleşimiyle bir blok olur; bloklar tek sırada, kısa kenarları boyunca dizilir (aralık `siparis.kopya_araligi_mm`, 20).
+- Birleşik sayfa ayrıca denetlenir: zemin ve parça sayısı adetle tutuyor mu, dönüşüm yalnız öteleme mi, parça boşluğu, çakışma, çift kontur, kapalılık, dosya yapısı (zemin sayısı kadar sınır).
+
+```
+<çıktı klasörü>\<klasör adı>.dxf                       siparişin tek DXF'i
+<çıktı klasörü>\raporlar\<klasör adı>.rapor.html        sipariş raporu: tasarımlar, adetler, gruplar, kapılar
+<çıktı klasörü>\raporlar\<klasör adı>\<tif adı>.rapor.html  her tasarımın kalite raporu
+```
+
 ### Tekli dönüştürme (*Tekli dönüştürme* sekmesi)
 TIFF dosyasını seçin. DXF yolu kendiliğinden `...\DXF_cikti\<ad>.dxf` olur. İsteğe bağlı olarak referans DXF (karşılaştırma için) ve ayar dosyası seçebilirsiniz. **Dönüştür**'e basın; sonuç, 12 doğrulama kapısı ve grup özetleri pencerede görünür. *Kalite raporunu aç* ile ayrıntılı HTML rapor açılır.
 
@@ -55,10 +70,11 @@ vektor: {kenar_duzeltme: kapali}   # bulanık kaynakta kenar düzeltmeyi kapatı
 ### Komut satırı (isteğe bağlı, exe ile)
 ```
 PaspasDXF.exe tasarim.tif cikti.dxf [--rapor r.html] [--json r.json] [--ayar a.yaml] [--referans ref.dxf]
-PaspasDXF.exe --klasor C:\TIFFler [--cikis C:\DXF] [--alt-klasorler] [--ayar a.yaml]
+PaspasDXF.exe --klasor C:\TIFFler [--cikis C:\DXF] [--alt-klasorler] [--birlestir] [--ayar a.yaml]
+PaspasDXF.exe --siparis C:\TIFFler\siparis1 cikti.dxf [--rapor r.html] [--json r.json] [--ayar a.yaml]
 ```
 **Çıkış kodları:**
-- Tekli: 0 üretildi · 3 kapı kaldı / onay gerekli · 2 girdi ya da tasarım hatası · 1 beklenmeyen hata.
+- Tekli ve sipariş: 0 üretildi · 3 kapı kaldı / onay gerekli · 2 girdi ya da tasarım hatası · 1 beklenmeyen hata.
 - Toplu: 0 hepsi başarılı · 5 hatalı ya da onay bekleyen dosya var · 2 klasör yok.
 
 ---
@@ -149,6 +165,6 @@ python -m paspas_dxf --klasor TIFF_klasoru            # toplu
 - Adım 1–6: ölçüm, ölçek, renk, vektör, ince çizgi, topoloji.
 - Adım 7: yerleşim. Adım 8: DXF yapısı. Adım 9: doğrulama kapıları ve rapor. Adım 10: uçtan uca regresyon.
 - Adım 11: toplu dönüştürme (sınıflar, hata yalıtımı, ad koruma, raporlar, tekli kipin korunması).
-- Adım 12: bulanık kaynakta kenar düzeltme. Adım 13: CIE Lab renk eşleşmesi. Adım 14: keskin kaynakta dalgalı çizgi düzeltmesi ve küçük leke silme.
+- Adım 12: bulanık kaynakta kenar düzeltme. Adım 13: CIE Lab renk eşleşmesi. Adım 14: keskin kaynakta dalgalı çizgi düzeltmesi ve küçük leke silme. Adım 15: sipariş klasörü → tek DXF (adet).
 
 Ayrıntılı durum, kararlar ve sapmalar `PROGRESS.md` dosyasında.

@@ -28,6 +28,17 @@ $dxf = Join-Path $tmp "tekli\ornek_logo.dxf"
 $rc = Calistir @("`"$(Join-Path $Ornekler 'ornek_logo.tif')`"", "`"$dxf`"", "--sessiz")
 Write-Host "Tekli: cikis=$rc dxf=$(Test-Path $dxf)"
 if ($rc -ne 0 -or -not (Test-Path $dxf)) { $hatalar += "tekli" }
+# 2b) Klasor birlestirme: alt klasor = tek DXF, adet dosya adindan (ornek_logo_2adet + BUYUK_HARF_UZANTI = 3 zemin)
+$sip = Join-Path $tmp "siparis\a"
+New-Item -ItemType Directory -Path $sip -Force | Out-Null
+Copy-Item (Join-Path $Ornekler "ornek_logo.tif") (Join-Path $sip "ornek_logo_2adet.tif")
+Copy-Item (Join-Path $Ornekler "BUYUK_HARF_UZANTI.TIF") $sip
+$out2 = Join-Path $tmp "siparis_cikti"
+$rc = Calistir @("--klasor", "`"$(Join-Path $tmp 'siparis')`"", "--cikis", "`"$out2`"", "--birlestir")
+$sj = Join-Path $out2 "raporlar\a.rapor.json"
+$sr = if (Test-Path $sj) { Get-Content $sj -Raw -Encoding UTF8 | ConvertFrom-Json } else { $null }
+Write-Host "Birlestirme: cikis=$rc dxf=$(Test-Path (Join-Path $out2 'a.dxf')) zemin=$($sr.sinir_sayisi)"
+if ($rc -ne 0 -or -not (Test-Path (Join-Path $out2 "a.dxf")) -or $sr.sinir_sayisi -ne 3) { $hatalar += "birlestirme" }
 # 3) Pencereli arayuz oz-testi (toplu + tekli, pencere icerikleri)
 $res = Join-Path $tmp "gui.json"
 $rc = Calistir @("--gui-test", "`"$Ornekler`"", "`"$(Join-Path $tmp 'gui')`"", "`"$res`"")
