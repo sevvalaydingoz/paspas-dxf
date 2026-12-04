@@ -619,12 +619,12 @@ def _bbox(pieces, trans, tol=0.02):
     return b[:, 0].min(), b[:, 1].min(), b[:, 2].max(), b[:, 3].max()
 
 
-def _nest_ordered(pieces, cfg, gap, max_w, max_h):
+def _nest_ordered(pieces, cfg, gap, max_w, max_h, links=None):
     """K13-K19 sirali yerlesim (varsayilan). Gercek egrilerle dogrulanir; olmazsa pay buyutulup yeniden denenir."""
     from .ordered import arrange
     t0 = time.time()
     for extra in (0.0, 0.05, 0.2):
-        a = arrange(pieces, cfg, max_w, max_h, extra)
+        a = arrange(pieces, cfg, max_w, max_h, extra, links)
         mind, ov, med = validate(pieces, a["trans"], gap)
         if not ov and mind >= gap:
             break
@@ -636,13 +636,13 @@ def _nest_ordered(pieces, cfg, gap, max_w, max_h):
     tr = {i: v - (b[0], b[1]) for i, v in tr.items()}
     over = max(0.0, w - (max_w or float("inf"))) + max(0.0, h - (max_h or float("inf")))
     st = {k: a[k] for k in ("rows", "words", "units", "ring_blocks", "decor_blocks", "candidates", "W", "decor_relaxed",
-                            "marks_settled", "cluster_moves") if k in a}
+                            "marks_settled", "cluster_moves", "drawing_pieces") if k in a}
     st["seconds"] = time.time() - t0
     return dict(trans=tr, w=w, h=h, area=w * h, min_gap=mind, overlaps=ov, median_gap=med, mode="sirali",
                 over=over, stats=st)
 
 
-def nest_group(pieces, cfg, seed=1, max_w=None, max_h=None):
+def nest_group(pieces, cfg, seed=1, max_w=None, max_h=None, links=None):
     """Grubu yerlestirir (yalniz oteleme). Doner: dict(trans, w, h, area, min_gap, overlaps, median_gap, mode, stats).
     Adaylar: NFP aramasi (+ gercek egri sikistirmasi) ve gecerliyse parcalarin orijinal dizilimi; en kucuk alan secilir."""
     gap = cfg["nesting"]["parca_boslugu_mm"]
@@ -653,7 +653,7 @@ def nest_group(pieces, cfg, seed=1, max_w=None, max_h=None):
                     median_gap=float("nan"), mode="tek_parca", stats={},
                     over=max(0.0, w - (max_w or float("inf"))) + max(0.0, h - (max_h or float("inf"))))
     if cfg["nesting"].get("mod", "sirali") == "sirali":
-        return _nest_ordered(pieces, cfg, gap, max_w, max_h)
+        return _nest_ordered(pieces, cfg, gap, max_w, max_h, links)
     cands = []
     t_start = time.time()
     T = cfg["nesting"]["sure_siniri_sn"]

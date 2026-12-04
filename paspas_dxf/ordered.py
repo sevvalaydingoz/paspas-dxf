@@ -165,10 +165,14 @@ def _tracked_text(G, B, exclude):
 def _text_pieces(G):
     B = np.array([_bb(g) for g in G.base])
     size = np.maximum(B[:, 2] - B[:, 0], B[:, 3] - B[:, 1])
-    L = float(np.median(size[size >= 0.5 * size.max()]))
+    runs = [r for r in _runs(B, list(range(G.n)), wratio=0.12) if len(r) >= 3]
+    # olcek, satir adaylarinin en buyuklerinden: grupta cok buyuk bir simge parcasi (halka, cember yayi) varsa
+    # kucuk yazi satiri ("Kebap Salonu") yazi sayilmaya devam eder; kucuk sus dizileri yine elenir
+    rs = size[sorted({i for r in runs for i in r})] if runs else size
+    L = float(np.median(rs[rs >= 0.5 * rs.max()]))
     in_text = set()
-    for r in _runs(B, list(range(G.n)), wratio=0.12):
-        if len(r) >= 3 and np.median(size[r]) >= 0.15 * L:
+    for r in runs:
+        if np.median(size[r]) >= 0.15 * L:
             in_text.update(r)
     tracked = _tracked_text(G, B, in_text)
     for ch in tracked:
@@ -482,6 +486,84 @@ def _vertical_text(B):
     asp = [max(b[2] - b[0], b[3] - b[1]) / max(min(b[2] - b[0], b[3] - b[1]), 1e-9) for b in B]
     # harf benzeri olmali: ust uste duran uzun cubuklar (hiz cizgileri) dikey yazi degildir
     return {a for c in comp.values() if len(c) >= 3 and np.median([asp[k] for k in c]) <= VY_EN_BOY for a in c}
+
+
+def cross_color_links(groups, cfg):
+    """K23: renkler arasi baglanti. Farkli renkteki parcalara degen ya da cok yakin duran (en fazla
+    min(sirali_renkler_arasi_mm, kucuk parcanin yarisi)) parcalar ayni cizimin parcasidir: asci figurunun beyaz
+    cizgileri, kirmizi cember yaylari, fular, havlu ve dugmeler. Yazi sanilan parcalar (harf, noktasi) kopru
+    olmaz: bant uzerindeki harfler bandi yakindaki baska bir sekle baglamaz; harf yalniz en yakin cizime eklenir.
+    Cizimin icinde yazi sanilan parcalar (asci govdesinin yan yana cizgileri; ayni cizimde ayni renkten yazi
+    olmayan parca da var ve cizim en az sirali_cizim_min_parca parcali) yazi sayilmaz ve ikinci turda kopru olur.
+    Doner: her grup icin, ayni cizime ait (en az iki parcali) parca indeks kumeleri. Zemin dahil edilmez."""
+    from shapely.strtree import STRtree
+    nc = cfg["nesting"]
+    cap = nc.get("sirali_renkler_arasi_mm", 10.0)
+    min_parts = nc.get("sirali_cizim_min_parca", 3)
+    items, textlike, nontext_core = [], [], []
+    for gi, g in enumerate(groups):
+        if not g.pieces:
+            continue
+        G = _G(g.pieces, 1.0)
+        B, size, in_text = _text_pieces(G)
+        dots = _text_dots(G, B, size, in_text)
+        for pi in range(G.n):
+            items.append((gi, pi, G.base[pi], float(size[pi])))
+            textlike.append(pi in in_text or pi in dots)
+            nontext_core.append(pi not in in_text and pi not in dots)
+    out = [[] for _ in groups]
+    if len(items) < 2:
+        return out
+    tree = STRtree([it[2] for it in items])
+    near = []                                  # renkler arasi yakin ciftler (bir kez hesaplanir)
+    for a, (ga, _, P, sa) in enumerate(items):
+        for b in tree.query(P.buffer(cap, 4)):
+            b = int(b)
+            if b <= a or items[b][0] == ga:
+                continue
+            d = P.distance(items[b][2])
+            if d <= min(cap, 0.5 * min(sa, items[b][3])):
+                near.append((d, a, b))
+
+    def build(tl):
+        par = list(range(len(items)))
+
+        def f(x):
+            while par[x] != x:
+                par[x] = par[par[x]]
+                x = par[x]
+            return x
+        attach = {}
+        for d, a, b in near:
+            if not tl[a] and not tl[b]:
+                par[f(a)] = f(b)
+            elif tl[a] != tl[b]:
+                t, o = (a, b) if tl[a] else (b, a)
+                if t not in attach or d < attach[t][0]:
+                    attach[t] = (d, o)
+        comp = {}
+        for k, (gi, pi, _, _) in enumerate(items):
+            if tl[k]:
+                if k not in attach:
+                    continue
+                root = f(attach[k][1])            # yazi parcasi cizime eklenir ama kopru olmaz
+            else:
+                root = f(k)
+            comp.setdefault((gi, root), []).append(k)
+        return [m for m in comp.values() if len(m) >= 2]
+
+    tl = list(textlike)
+    for _ in range(3):
+        sets = build(tl)
+        demote = [k for m in sets if len(m) >= min_parts and any(nontext_core[k] for k in m)
+                  for k in m if tl[k]]
+        if not demote:
+            break
+        for k in demote:
+            tl[k] = False
+    for m in sets:
+        out[items[m[0]][0]].append(sorted(items[k][1] for k in m))
+    return out
 
 
 def _decor_clusters(G, B, size, in_text):
@@ -809,9 +891,10 @@ def _layout(G, fixed, W, lines=None):
     return trans, allb[2] - allb[0], allb[3] - allb[1], len(rows), len(frag)
 
 
-def arrange(pieces, cfg, max_w=None, max_h=None, extra=0.0):
-    """Grup sinir kutusuna sigmazsa sus kumeleri (K16) cozulerek yeniden denenir; sonuc raporda belirtilir."""
-    best = _arrange(pieces, cfg, max_w, max_h, extra, decor_on=True)
+def arrange(pieces, cfg, max_w=None, max_h=None, extra=0.0, links=None):
+    """Grup sinir kutusuna sigmazsa sus kumeleri (K16) ve cizim bloklari (K23) cozulerek yeniden denenir;
+    sonuc raporda belirtilir."""
+    best = _arrange(pieces, cfg, max_w, max_h, extra, decor_on=True, links=links)
     if best["over"] > 0 and best["decor_blocks"]:
         alt = _arrange(pieces, cfg, max_w, max_h, extra, decor_on=False)
         if alt["over"] < best["over"]:
@@ -821,14 +904,29 @@ def arrange(pieces, cfg, max_w=None, max_h=None, extra=0.0):
     return best
 
 
-def _arrange(pieces, cfg, max_w=None, max_h=None, extra=0.0, decor_on=True):
+def _arrange(pieces, cfg, max_w=None, max_h=None, extra=0.0, decor_on=True, links=None):
     """Doner: dict(trans, w, h, rows, W, words, units, ring_blocks, decor_blocks, candidates)."""
     nc = cfg["nesting"]
     gap = nc["parca_boslugu_mm"]
     G = _G(pieces, gap + 2 * TOL + 0.005 + extra)
     B, size, in_text = _text_pieces(G)
     dots = _text_dots(G, B, size, in_text)       # K14: harf noktalari sus kumesine girmez
+    use_links = bool(decor_on and links and nc.get("sirali_cizim_blogu", True))
+    if use_links:
+        # K23: yazi satiri sanilan parcalar (asci govdesinin yan yana cizgileri) baska renkle bagli bir cizimin
+        # icindeyse ve o cizimde ayni renkten yazi olmayan parca da varsa cizimin parcasidir
+        demote = set()
+        for L in links:
+            if len(L) >= nc.get("sirali_cizim_min_parca", 3) and any(i not in in_text and i not in dots for i in L):
+                demote |= {i for i in L if i in in_text}
+        if demote:
+            in_text -= demote
+            G.tracked = [c for c in G.tracked if not (set(c) & demote)]
+            dots = _text_dots(G, B, size, in_text)
     decor = _decor_clusters(G, B, size, in_text | dots) if decor_on else []
+    rigid = set()
+    if use_links:                                                       # K23: cizim blogu tasarimdaki haliyle
+        decor, rigid = _merge_links(decor, links, in_text | dots, nc.get("sirali_cizim_min_parca", 3))
     n_decor = len(decor)
     units, off, host = _units(G, B, size, in_text, decor)
     units, n_ring, ring_top = _ring_blocks(G, units)
@@ -843,7 +941,8 @@ def _arrange(pieces, cfg, max_w=None, max_h=None, extra=0.0, decor_on=True):
     if nc.get("sirali_kume_sikistir", True):              # K22
         for mem in units:
             # sus kumesi ya da metin harfi olmayan bir parcaya bagli parcalardan olusan birim
-            if len(mem) > 1 and (any(i in dec_pieces for i in mem) or mem[0] not in in_text):
+            if len(mem) > 1 and (any(i in dec_pieces for i in mem) or mem[0] not in in_text) \
+                    and not any(i in rigid for i in mem):          # K23 cizim blogu buzulmez
                 n_comp += _compact_cluster(G, mem, off, host, ring_top, dots)
     blocks = {k for k, mem in enumerate(units) if len(mem) > 2 or any(i in dec_pieces for i in mem)}
     seq, U = _words_and_order(G, units, off, blocks)
@@ -876,5 +975,38 @@ def _arrange(pieces, cfg, max_w=None, max_h=None, extra=0.0, decor_on=True):
     tol = nc.get("sirali_alan_toleransi", 0.02)
     best = min([c for c in shaped if c["area"] <= amin * (1 + tol)], key=lambda c: (c["asp"], c["area"]))
     best.update(words=len(seq), units=len(units), ring_blocks=n_ring, decor_blocks=n_decor, candidates=len(cands),
-                marks_settled=n_marks, cluster_moves=n_comp)
+                marks_settled=n_marks, cluster_moves=n_comp, drawing_pieces=len(rigid))
     return best
+
+
+def _merge_links(decor, links, text, min_parts=3):
+    """K23: renkler arasi baglantiyla ayni cizime ait, metin olmayan en az min_parts parca tek blok (sus kumeleriyle
+    birlesir, K22 buzulmesi uygulanmaz). Iki parcali baglar (yazinin dis cizgisi ile noktasi) K22'ye birakilir.
+    Doner: (yeni kume listesi, cizim blogundaki parcalar)."""
+    sets = [set(c) for c in decor]
+    rigid = set()
+    for L in links:
+        m = {i for i in L if i not in text}
+        if len(m) >= min_parts:
+            sets.append(m)
+            rigid |= m
+    par = list(range(len(sets)))
+
+    def f(a):
+        while par[a] != a:
+            par[a] = par[par[a]]
+            a = par[a]
+        return a
+    owner = {}
+    for k, st in enumerate(sets):
+        for i in st:
+            if i in owner:
+                par[f(k)] = f(owner[i])
+            else:
+                owner[i] = k
+    out = {}
+    for k, st in enumerate(sets):
+        out.setdefault(f(k), set()).update(st)
+    merged = [sorted(v) for v in out.values()]
+    rigid = {i for c in merged if any(j in rigid for j in c) for i in c}
+    return merged, rigid

@@ -15,11 +15,15 @@ renk:
   cekirdek_l1: 6              # bir pikselin "tam renk" sayilmasi icin RGB L1 farki
   komsuluk_px: 3              # R10: kenar pikseli icin aday renk komsulugu (12 gibi 3-4 px yumusak kenarlar icin 3)
   kirinti_px: 2               # R37: bu alanin altindaki bolgeler (AA kirintisi) komsuya katilir
+  belirsiz_bolge_min_px: 9    # palete uymayan duz, dolu ic bolge (px) bu alandan buyukse "belirsiz bolge" raporlanir
 
-katalog_eslesme:              # R11
+katalog_eslesme:              # R11 (CIE Lab / CIEDE2000). Renk basina tolerans: catalog.yaml 'eslesme_toleransi'
   kesin_dE: 2.0
-  yuksek_dE: 10.0
-  ikinci_aday_fark_min: 5.0
+  yuksek_dE: 10.0             # otomatik toleransin alt siniri (eski tek esik)
+  tolerans_ust_dE: 12.0       # otomatik toleransin ust siniri
+  tolerans_kat: 0.8           # otomatik tolerans = 0,8 x en yakin baska katalog rengine uzaklik (alt/ust sinir icinde)
+  ikinci_aday_fark_min: 5.0   # komsu ayrimi: ikinci en yakin renk en az bu kadar uzak olmali
+  goreli_oran_max: 0.7        # komsu ayrimi: d1 <= 0,7 x d2 (iki renk arasindaki kararsiz bolge, renk ciftine gore olceklenir)
 
 vektor:
   bezier_hata_px: 0.6         # nokta basina en fazla ~0,2 mm; olculen ortalama sapma ~0,1 mm (R06 hedefi <= 0,2 mm)
@@ -58,6 +62,9 @@ nesting:                      # R16-R20
   sirali_en_boy_siniri: 4.0      # K19: referans gruplarinda en/boy en fazla 3,3; tek satirlik gruplar icin pay. Sinir icinde en kucuk alan
   sirali_isaret_yaklastir: true  # K20: i/Ö noktasi, S/C cengeli harfine 1 mm'ye yaklasir (2026-11-27)
   sirali_kume_sikistir: true     # K22: sus kumeleri merkezlerine dogru 1 mm'ye sikistirilir (2026-11-27)
+  sirali_cizim_blogu: true      # K23: renkler arasi bagli cizim parcalari tasarimdaki haliyle tek blok
+  sirali_renkler_arasi_mm: 10.0 # K23: baska renkteki parcaya bu kadar (ve kucuk parcanin yarisi kadar) yakin = bagli
+  sirali_cizim_min_parca: 3     # K23: en az bu kadar parcali cizim tek blok (iki parcalilar K22 ile sikisir)
 
 etiket:                       # R25-R29
   em_mm: 170                  # varsayilan (K8): 20 etiket medyani 171

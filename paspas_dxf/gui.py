@@ -383,6 +383,12 @@ class App(tk.Tk):
             for g in rap.get("gruplar", []):
                 lines.append(f"  grup {g['ad']}: {g['parca']} parça, {g['yerlesim_kutusu_mm'][0]} × "
                              f"{g['yerlesim_kutusu_mm'][1]} mm, min boşluk {g['min_bosluk_mm']} mm")
+            re_ = rap.get("renk_eslesme") or {}
+            if re_.get("notlar") or re_.get("belirsiz_bolgeler"):
+                lines.append("\nRenk eşleşme:")
+                lines += [f"  {n}" for n in re_.get("notlar", [])]
+                if re_.get("belirsiz_bolgeler"):
+                    lines.append(f"  {len(re_['belirsiz_bolgeler'])} belirsiz renk bölgesi (raporda)")
             k = rap.get("kenar_duzeltme")
             if k:
                 lines.append(f"\nKenar düzeltme: {k['durum']} — {k['duzeltilen_sinir']} / {k['toplam_sinir']} sınır "

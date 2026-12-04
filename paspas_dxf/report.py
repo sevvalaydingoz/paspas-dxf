@@ -13,7 +13,17 @@ from .colors import rgb2hex
 def _match(m):
     return dict(ad=m.name, rgb=rgb2hex(m.rgb), ton=m.tone, ton_kaynak=m.tone_source, dE=round(m.dE, 2),
                 guven=m.confidence, ikinci_aday=m.second_name,
-                ikinci_dE=None if m.second_dE is None else round(m.second_dE, 2), malzeme=m.material)
+                ikinci_dE=None if m.second_dE is None else round(m.second_dE, 2), malzeme=m.material,
+                tolerans_dE=getattr(m, "tolerance", None), neden=getattr(m, "reason", None))
+
+
+def _renk(sep):
+    """CIEDE2000 renk eslesmesi ozeti: ayni katalog rengine katilan tonlar, kararsiz tonlar, belirsiz bolgeler."""
+    if sep is None:
+        return None
+    return dict(notlar=[n["mesaj"] for n in getattr(sep, "notes", [])],
+                belirsiz_bolgeler=getattr(sep, "uncertain_regions", []),
+                aciklanamayan_pay=round(float(sep.unexplained_share), 5))
 
 
 def _kenar(res, cfg):
@@ -42,7 +52,8 @@ def build_report(res, cfg):
     groups = []
     for g, r in res["nested"]:
         groups.append(dict(
-            ad=g.name, eslesme=_match(g.match), parca=len(g.pieces),
+            ad=g.name, eslesme=_match(g.match), tonlar=list(getattr(sep.colors[g.color], "members", []) or []),
+            parca=len(g.pieces),
             parca_alani_mm2=round(sum(p.area_mm2 for p in g.pieces), 1),
             yerlesim_kutusu_mm=[round(r["w"], 1), round(r["h"], 1)], yerlesim_alani_mm2=round(r["area"], 1),
             min_bosluk_mm=None if not np.isfinite(r["min_gap"]) else round(r["min_gap"], 4),
@@ -67,6 +78,7 @@ def build_report(res, cfg):
                    kayip_bilesen=len(thin.lost_components), boyun_uyarisi=len(thin.necks)),
         uyarilar=dict(kucuk_leke=len(w.specks), ince_parca=len(w.thin_pieces), dar_ara=len(w.narrow_gaps)),
         kenar_duzeltme=_kenar(res, cfg),
+        renk_eslesme=_renk(sep),
         bekleyenler=[dict(konu=p.pending, alan_mm2=round(p.area_mm2, 1)) for p in model.pending_pieces],
         kapilar=[g.as_dict() for g in res["gates"]],
     )
@@ -129,7 +141,8 @@ def to_html(rep):
                      z["kontur"], "", "", "", z["kontur_sapmasi_mm"]))
     for g in rep["gruplar"]:
         e = g["eslesme"]
-        rows.append(("grup", g["ad"], e["rgb"], e["ton"], e["dE"], e["guven"], e["ikinci_aday"], e["malzeme"] or "—",
+        rows.append(("grup", g["ad"] or f"BELIRSIZ: {e.get('neden') or ''}", " + ".join(g.get("tonlar") or [e["rgb"]]),
+                     e["ton"], e["dE"], e["guven"], e["ikinci_aday"], e["malzeme"] or "—",
                      g["parca"], f"{g['yerlesim_kutusu_mm'][0]} x {g['yerlesim_kutusu_mm'][1]}", g["min_bosluk_mm"],
                      g["nesting_modu"], g.get("alan_referans_orani", ""), g["kontur_sapmasi_mm"]))
     for r in rows:
@@ -145,6 +158,10 @@ def to_html(rep):
                       ("Kenar duzeltme", (f"{rep['kenar_duzeltme']['durum']}: {rep['kenar_duzeltme']['duzeltilen_sinir']} / "
                                           f"{rep['kenar_duzeltme']['toplam_sinir']} sinir, kaynak gecis bandi "
                                           f"{rep['kenar_duzeltme']['kaynak_gecis_px']} px") if rep.get("kenar_duzeltme") else "—"),
+                      ("Renk eslesme (CIEDE2000)", "; ".join((rep.get("renk_eslesme") or {}).get("notlar") or []) or "ek not yok"),
+                      ("Belirsiz renk bolgesi", "; ".join(f"{u['rgb']} ({u['alan_px']} px, en yakin {u.get('en_yakin')} dE {u.get('dE')}, "
+                                                          f"atanan {u.get('atanan')})"
+                                                          for u in (rep.get("renk_eslesme") or {}).get("belirsiz_bolgeler") or []) or "yok"),
                       ("Bekleyen kararlar", "; ".join(f"{b['konu']} ({b['alan_mm2']} mm2)" for b in rep["bekleyenler"]) or "yok")], ["", ""])]
     if "dosya_yapisi" in rep:
         parts += ["<h2>Dosya yapisi</h2>", _table(list(rep["dosya_yapisi"].items()), ["Alan", "Deger"])]

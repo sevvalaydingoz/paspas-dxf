@@ -110,6 +110,14 @@ python -m paspas_dxf --klasor TIFF_klasoru            # toplu
 - **Zemin:** zemine değen parçaların yuvalarıyla, sıfır ofsetle, çift kontur olmadan çizilir (K4).
 - **Renk grupları:**
   - Kilitli katalogdan adlandırılır (`data/catalog.yaml`, K6/K11). Belirsiz renge ad uydurulmaz; onay istenir.
+  - Renk eşleşmesi (CIE Lab / CIEDE2000, 27.11.2026):
+    - Baskın renkler tam RGB sayımıyla değil Lab yoğunluğuyla bulunur; gürültülü ya da JPEG'li kaynakta renk kaybolmaz.
+    - Aynı katalog rengine giren tonlar (ör. `#FF0000` ve `#DE0000`) tek renk grubu olur; raporda "tek grup" notu çıkar. Farklı katalog renkleri asla birleşmez.
+    - Tolerans renk başınadır: `catalog.yaml` içindeki `eslesme_toleransi` bloğu (yoksa otomatik: 0,8 × en yakın başka renge uzaklık, 10–12 dE arası).
+    - Yakın renkler arasındaki kararsız bölge ayrıca hesaplanır: ikinci aday en az 5 dE uzak ve d1 ≤ 0,7 × d2 olmalı. Örneğin orta mavi koyu maviye doğru en fazla 2,6 dE, kırmızı turuncuya doğru en fazla 3,6 dE kabul edilir.
+    - Kararsız ton (iki renk arasında ya da hiçbir rengin toleransında değil) zorla atanmaz: adsız grup olur, neden raporda yazar, onay ister.
+    - Palete girmeyecek kadar küçük ama dolu, başka renkteki alanlar komşu renge katılır ve "belirsiz renk bölgesi" olarak raporlanır.
+    - Ayarlar: `katalog_eslesme` (`kesin_dE`, `yuksek_dE`, `tolerans_ust_dE`, `tolerans_kat`, `ikinci_aday_fark_min`, `goreli_oran_max`) ve `renk: {belirsiz_bolge_min_px}`.
   - Yerleşim sıralıdır (K13–K19): harfler okuma sırasında; noktalar harfiyle; halka içi ve süsler tasarımdaki düzende. Önce alan, sonra kareye yakınlık. Yalnız öteleme; boşluk ≥ 1 mm. Eski serbest NFP nesting için ayar: `nesting: {mod: serbest}`.
   - Sıkı yerleşim (K20–K22):
     - K20: İ/Ö noktası ve Ş/Ç çengeli harfine dik yönde 1 mm'ye yaklaşır; harfin yanındaki nokta ("T.") yerinde kalır.
@@ -118,6 +126,13 @@ python -m paspas_dxf --klasor TIFF_klasoru            # toplu
     - Harf aralığı geniş yazı ("I S T A N B U L") tek kelime sayılır ve 1 mm aralıkla dizilir; büyük harflere nokta gibi bağlanmaz.
     - Kaydırma adım adımdır: ince konturlu bir harf başka harfin boşluğuna atlayamaz.
     - Ayarlar: `nesting: {sirali_isaret_yaklastir: false}` ya da `{sirali_kume_sikistir: false}` ile kapatılabilir.
+  - Çizim blokları (K23 önerisi, 02.12.2026):
+    - Başka renkteki parçalara değen ya da çok yakın duran (en fazla 10 mm ve küçük parçanın yarısı) parçalar aynı çizimin parçasıdır. Örnek: aşçı figürünün beyaz çizgileri ile kırmızı çember yayları, fular, havlu ve düğmeler.
+    - En az 3 parçalı çizim, o renk grubunda tasarımdaki haliyle tek blok yerleşir; K22 büzülmesi uygulanmaz. İki parçalı bağlar (yazının dış çizgisi ile noktası) K22 ile sıkışmaya devam eder.
+    - Yazı harfleri köprü olmaz: bant üzerindeki harfler bandı yakındaki başka bir şekle bağlamaz.
+    - Çizimin içinde yan yana durduğu için yazı satırı sanılan parçalar (aşçının gövde çizgileri) çizime katılır.
+    - Ayarlar: `nesting: {sirali_cizim_blogu: false}`, `sirali_renkler_arasi_mm`, `sirali_cizim_min_parca`.
+  - Yazı ölçeği grubun en büyük parçasından değil yazı satırlarından hesaplanır: grupta büyük bir simge (çember) olsa da küçük satır ("Kebap Salonu") yazı sayılır; küçük harfler büyük harflerin noktası sanılmaz.
   - Gruplar tek sırada dizilir: alan azalan, 611 mm aralık, zemin merkezine hizalı.
   - Etiketler: küçük harf, em 170 mm, grubun 190 mm üstünde, kontur spline (Liberation Sans, OFL).
 - **Bekleyen kararlar:** `data/pending_decisions.yaml` dosyasındaki parçalar onay gelene kadar üretilmez (K9; örneğin 10 numaradaki DES harfleri).

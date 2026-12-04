@@ -110,7 +110,10 @@ def analyze(sep, vec, cleanup_rep, sc, cfg) -> ThinReport:
                                   reliable))
     # 2) piksel alti cizgiler: iki renk karisimi ile aciklanamayan, tek renkle cevrili izler
     reps = np.array([c.rgb for c in sep.colors], np.float32)
-    pred = sep.cov[..., None] * reps[sep.label] + (1 - sep.cov[..., None]) * reps[sep.other]
+    if getattr(sep, "tones", None) is not None and len(sep.tones) > len(reps):    # bir grupta birden fazla ton
+        pred = sep.cov[..., None] * sep.tones[sep.tone] + (1 - sep.cov[..., None]) * sep.tones[sep.tone_other]
+    else:
+        pred = sep.cov[..., None] * reps[sep.label] + (1 - sep.cov[..., None]) * reps[sep.other]
     res = np.linalg.norm(sep.rgb.astype(np.float32) - pred, axis=2)
     bad = (res > 30).astype(np.uint8)
     nl, L, st_, _ = cv2.connectedComponentsWithStats(bad, connectivity=8)

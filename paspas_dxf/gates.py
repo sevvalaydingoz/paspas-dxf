@@ -194,13 +194,18 @@ def gate_group_count(model, sep):
               f"{len(model.groups)} grup; tasarimdaki zemin disi renk sayisi {n_col}", engelleyici=False, warn=True)
 
 
-def gate_uncertain(model, thin_report):
+def gate_uncertain(model, thin_report, sep=None):
     notes = []
+    unc = getattr(sep, "uncertain_regions", None) or []
+    if unc:
+        notes.append(f"{len(unc)} belirsiz renk bolgesi (palete uymayan kucuk dolu alan; komsu renge katildi): "
+                     + ", ".join(f"{u['rgb']} -> {u.get('atanan')}" for u in unc[:3]))
     if model.pending_pieces:
         notes.append(f"{len(model.pending_pieces)} parca karar bekliyor (K9): {model.pending_pieces[0].pending}")
+    from .colors import rgb2hex
     for g in model.groups:
         if g.match.confidence != "Kesin":
-            notes.append(f"{g.name or 'adsiz'}: eslesme {g.match.confidence} (dE {g.match.dE:.1f})")
+            notes.append(f"{g.name or rgb2hex(g.rgb)}: eslesme {g.match.confidence} (dE {g.match.dE:.1f})")
     w = model.warnings
     if w is not None:
         if w.specks:
@@ -221,7 +226,11 @@ def gate_color_names(model):
     zok = bool(model.zemin_name)
     ok = not missing and zok
     from .colors import rgb2hex
-    msg = ", ".join(rgb2hex(g.rgb) for g in missing) + ("" if zok else " zemin")
+
+    def why(m):
+        r = getattr(m, "reason", None)
+        return f" ({r})" if r else ""
+    msg = ", ".join(rgb2hex(g.rgb) + why(g.match) for g in missing) + ("" if zok else " zemin" + why(model.zemin_match))
     return _g("Renk adi", ok, "tum gruplar katalogdan adlandirildi (K6/K11)",
               f"katalogla eslesmeyen (Belirsiz) renk: {msg.strip(', ')}; onay gerekli")
 
@@ -238,7 +247,7 @@ def run_gates(model, sheet, dxf_path, sc, info, thin_report, sep, cfg):
         gate_closed(sheet),
         gate_file(dxf_path, cfg),
         gate_group_count(model, sep),
-        gate_uncertain(model, thin_report),
+        gate_uncertain(model, thin_report, sep),
         gate_color_names(model),
     ]
 

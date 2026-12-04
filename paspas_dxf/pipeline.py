@@ -29,17 +29,19 @@ def convert(tif, out_dxf, cfg=None, ref_dxf=None, report_html=None, report_json=
     arr, info = read_tiff(tif, cfg)
     sc = compute_scale(info, cfg)
     progress("renk ayristirma...")
-    sep = separate(arr, cfg)
+    sep = separate(arr, cfg, catalog)
     crep = cleanup_artifacts(sep, cfg)
     progress("vektorlestirme...")
     vec = vectorize(sep.label, sep.cov, sep.other, cfg, sep.rgb, [c.rgb for c in sep.colors])
     thin = analyze(sep, vec, crep, sc, cfg)
     model = build_model(vec, sep, sc, info, catalog, cfg, load_pending())
     nested = []
-    for g in model.groups:
+    from .ordered import cross_color_links
+    links = cross_color_links(model.groups, cfg) if cfg["nesting"].get("mod", "sirali") == "sirali" else [None] * len(model.groups)
+    for g, lk in zip(model.groups, links):
         progress(f"nesting: {g.name or rgb2hex(g.rgb)} ({len(g.pieces)} parca)...")
         tg = time.time()
-        r = nest_group(g.pieces, cfg, max_w=sc.border_w, max_h=sc.border_h)
+        r = nest_group(g.pieces, cfg, max_w=sc.border_w, max_h=sc.border_h, links=lk)
         r["sure_sn"] = time.time() - tg
         nested.append((g, r))
     sheet = build_sheet(model, nested, cfg)

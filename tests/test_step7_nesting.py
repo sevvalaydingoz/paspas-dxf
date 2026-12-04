@@ -314,3 +314,47 @@ def test_sirali_random_polygons_property():
     pieces = [mk(i, star(rng, (i % 4) * 120, (i // 4) * 120, 15, 50, int(rng.integers(5, 12)))) for i in range(8)]
     res = N.nest_group(pieces, CFG_S)
     _check(pieces, res)
+
+
+def test_sirali_small_text_line_next_to_big_icon():
+    """ACİL DÖNER (02.12.2026): grupta buyuk cember yaylari varken kucuk satir ("Kebap") yazi sayilir;
+    kucuk harfler buyuk harflerin noktasi sanilmaz, okuma sirasi korunur."""
+    from paspas_dxf import ordered as O
+    arcs = [rect(0, -400, 300, 40, 450), rect(1, 500, 300, 40, 450)]
+    hs = [60, 42, 60, 42, 60]                                   # K e b a p: buyuk / kucuk harf
+    letters, x = [], 0
+    for k, h in enumerate(hs):
+        letters.append(rect(2 + k, x, 0, 40, h))
+        x += 46
+    pieces = arcs + letters
+    G = O._G(pieces, 1.0)
+    _, _, in_text = O._text_pieces(G)
+    assert set(range(2, 7)) <= in_text
+    res = N.nest_group(pieces, CFG_S)
+    _check(pieces, res)
+    c = _centers(pieces, res)
+    xs = [c[i][0] for i in range(2, 7)]
+    assert xs == sorted(xs)                                     # K e b a p sirasi
+    assert max(c[i][1] - pieces[i].bbox[1] - res["trans"][i][1] for i in range(2, 7)) < 40   # ayni satir
+
+
+def test_sirali_cross_color_drawing_kept_whole():
+    """K23 onerisi: baska renkle bagli >= 3 parcali cizim (asci: bas + yan yana govde cizgileri) tasarimdaki
+    haliyle kalir; yan yana cizgiler yazi satiri sanilip dizilmez."""
+    from paspas_dxf import ordered as O
+    from types import SimpleNamespace as NS
+    head = mk(0, [(80, 260), (200, 260), (200, 360), (80, 360)])
+    bars = [rect(1 + k, k * 110, 0, 20, 220) for k in range(3)]
+    white = [head] + bars
+    scarf = mk(0, [(20, 220), (130, 220), (130, 260), (20, 260)])          # bas, 1. ve 2. cizgiye deger
+    arc = mk(1, [(200, 300), (260, 300), (260, 40), (240, 40), (240, 280), (200, 280)])   # basa ve 3. cizgiye deger
+    red = [scarf, arc]
+    links = O.cross_color_links([NS(pieces=white), NS(pieces=red)], CFG_S)
+    assert links[0] == [[0, 1, 2, 3]]
+    res = N.nest_group(white, CFG_S, links=links[0])
+    _check(white, res)
+    t = [np.asarray(res["trans"][i]) for i in range(4)]
+    assert all(np.allclose(t[i], t[0], atol=1e-6) for i in range(4))      # tek blok, aralar degismedi
+    res0 = N.nest_group(white, CFG_S)                                      # baglanti yoksa cizgiler kayar
+    t0 = [np.asarray(res0["trans"][i]) for i in range(4)]
+    assert not all(np.allclose(t0[i], t0[0], atol=1e-6) for i in range(4))
